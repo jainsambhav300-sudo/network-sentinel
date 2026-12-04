@@ -1,0 +1,1 @@
+alert tcp any any -> any 8080 (msg:"NETWORK-SENTINEL TEST TCP connection to port 8080"; flags:S; sid:1000001; rev:1;)
