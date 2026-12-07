@@ -1,19 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import type { AuthRole } from "@/lib/auth";
 import { useEffect, useState } from "react";
 
-const navigation = [
-  ["/", "Security Overview"],
-  ["/alerts", "Security Alerts"],
-  ["/events", "Event Explorer"],
-  ["/assets", "Network Assets"],
-  ["/sensors", "Sensors"],
-  ["/investigations", "Investigations"],
+const navigation: Array<[string, string, AuthRole[]]> = [
+  ["/", "Security Overview", ["administrator", "analyst", "viewer"]],
+  ["/alerts", "Security Alerts", ["administrator", "analyst"]],
+  ["/events", "Event Explorer", ["administrator", "analyst"]],
+  ["/assets", "Network Assets", ["administrator", "analyst"]],
+  ["/sensors", "Sensors", ["administrator", "analyst"]],
+  ["/investigations", "Investigations", ["administrator", "analyst"]],
+  ["/users", "User Administration", ["administrator"]],
 ] as const;
 
-export function MobileNavigation({ activePath }: { activePath: string }) {
+export function MobileNavigation({
+  activePath,
+  role,
+}: {
+  activePath: string;
+  role: "administrator" | "analyst" | "viewer";
+}) {
   const [open, setOpen] = useState(false);
+  const visibleNavigation = navigation.filter(([, , roles]) => roles.includes(role));
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +74,7 @@ export function MobileNavigation({ activePath }: { activePath: string }) {
               </button>
             </div>
             <nav>
-              {navigation.map(([href, label]) => {
+              {visibleNavigation.map(([href, label]) => {
                 const active =
                   activePath === href || activePath.startsWith(href + "/");
                 return (

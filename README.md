@@ -14,15 +14,13 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 ./scripts/run-demo.sh
 ```
 
-The demo binds only to loopback:
+The demo binds only to loopback. Before the first run, apply the database migrations and provision the initial administrator as described below. Open http://localhost:3000 and sign in with that account. Only the health endpoint is public; telemetry APIs require an authenticated session.
+
 
 - Dashboard: http://localhost:3000
 - API health: http://localhost:8000/healthz
-- Dashboard data: http://localhost:8000/api/dashboard
-- Recent events: http://localhost:8000/api/events
-- Event detail with raw EVE JSON: http://localhost:8000/api/events/{event_id}
 
-The Suricata container generates a one-packet controlled PCAP under `/tmp`, runs local test rule SID 1000001, and writes EVE output to a unique ignored directory under `data/demo-runs/`. The script waits for PostgreSQL and FastAPI, then verifies that the current run's exact EVE alert timestamp is present in the tenant API and dashboard. The API ingests complete JSON lines incrementally and persists them in PostgreSQL.
+The Suricata container generates a one-packet controlled PCAP under `/tmp`, runs local test rule SID 1000001, and writes EVE output to a unique ignored directory under `data/demo-runs/`. The script waits for PostgreSQL and FastAPI, prompts for administrator credentials without echoing the password, and verifies that the current run's exact EVE alert timestamp is present in the authenticated tenant API and dashboard. The API ingests complete JSON lines incrementally and persists them in PostgreSQL.
 
 Every demo run deliberately generates a new test detection. Replayed detections have separate EVE timestamps and flow IDs, so they remain separate records; polling the same EVE line is idempotent. The UI marks SID 1000001 traffic as controlled demo data. These alerts are not customer incidents. No existing event rows are deleted or merged.
 
@@ -41,7 +39,7 @@ The web image uses Node 22, which satisfies Next.js. WSL's Node 18 does not.
 
 ## Security and scope
 
-The demo uses a fixed tenant ID from `DEMO_TENANT_ID`, scopes all event queries by that tenant, and keeps PostgreSQL private to the Compose network. API and dashboard ports bind to `127.0.0.1`. There is no authentication or authorization layer yet; do not expose or deploy this demo. Production multi-tenant access must derive tenant identity from an authenticated principal before enabling multiple tenants.
+The demo uses a fixed tenant ID from `DEMO_TENANT_ID`, scopes all event queries by that tenant, and keeps PostgreSQL private to the Compose network. API and dashboard ports bind to `127.0.0.1`. Authentication is single-tenant and role-based; do not expose or deploy the demo publicly. Production multi-tenant access must derive tenant identity from an authenticated principal before enabling multiple tenants.
 
 See [Project Status](docs/PROJECT_STATUS.md).
 
@@ -77,3 +75,38 @@ docker compose run --rm migrate alembic upgrade head
 `stamp` records migration history; it does not create or change existing tables. Role provisioning transfers application table/sequence ownership to the non-superuser migration role and grants it schema creation rights. The runtime role receives only `SELECT`/`INSERT` on events, `SELECT`/`INSERT`/`UPDATE` on ingestion cursors, and sequence `USAGE`/`SELECT`. It receives no table `DELETE`, database ownership, role administration, or schema `CREATE`. New tables created by the migrator receive default `SELECT`/`INSERT`; additional rights, including `UPDATE` or `DELETE`, must be granted explicitly by a reviewed migration. Future sequences receive `USAGE`/`SELECT`.
 
 `scripts/backup-db.sh` writes a custom-format dump under ignored `data/backups/` with directory mode `0700` and file mode `0600`. It checks archive readability and decompresses the dump without executing SQL. Keep a copy in the customer's approved encrypted backup location. Restore only to a separately provisioned empty PostgreSQL instance with `pg_restore --no-owner --no-privileges`, then apply role provisioning and migrations and verify row counts before switching the pilot. Never use `--clean` against the existing pilot database.
+
+
+## Authentication and roles
+
+Network Sentinel now uses server-side opaque sessions. Passwords are stored as salted scrypt hashes; the browser receives only a random `HttpOnly`, `SameSite=Lax` session cookie. The cookie expires after 8 hours and is checked against the PostgreSQL session table on every protected API request. In non-development environments the cookie uses the `__Host-` prefix and `Secure`; configure `APP_ENV=production` and HTTPS-only `WEB_ORIGINS` before running behind a trusted TLS proxy.
+
+There is no default administrator account or password. After applying migrations, create the first administrator interactively. The password is prompted without echo and never passed as a command-line argument:
+
+```bash
+docker compose run --rm --no-deps -it api python -m app.provision_admin
+```
+
+The command refuses to create another initial administrator once an active administrator exists. Use **User Administration** in the dashboard to create later accounts, assign roles, reset passwords, or disable access. Disabled, demoted, or password-reset users have their active sessions revoked. The last active administrator cannot be disabled or demoted.
+
+| Role | API permissions |
+| --- | --- |
+| Administrator | Dashboard, alerts/events, user list/create/update, all current pages |
+| Analyst | Dashboard, alert/event search and detail, current investigation views |
+| Viewer | Read-only security overview/dashboard |
+
+Every telemetry API route requires an authenticated role. Dashboard data is available to all roles; event search and detail require administrator or analyst; account management requires administrator. The health endpoint remains public for container health checks. The Next.js server-side proxy forwards same-origin requests and session cookies to FastAPI; FastAPI validates the browser Origin on login, logout, and user changes. The API does not enable cross-origin browser access.
+
+Login throttling is process-local for this single-instance pilot: 5 failures per username/source and 20 per source in a rolling 15-minute window. It resets when the API process restarts and is not shared across replicas. Before scaling beyond one API process, move throttling to a shared store or enforce it at a trusted gateway. API authentication is not a substitute for HTTPS; production deployments must terminate TLS at a trusted proxy and keep the API/database network private.
+
+For an existing database, create and verify a backup before applying the auth migration:
+
+```bash
+./scripts/backup-db.sh
+docker compose build migrate
+docker compose run --rm --no-deps migrate alembic upgrade head
+docker compose build api
+docker compose up -d --no-deps api
+```
+
+Do not run privileged migrations during API startup. New login and user management secrets are not added to .env; set only the environment-specific APP_ENV and WEB_ORIGINS. Keep .env owner-readable and excluded from Git.

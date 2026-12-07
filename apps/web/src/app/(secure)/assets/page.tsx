@@ -1,8 +1,10 @@
+import { requireRoles } from "@/lib/auth";
 import { connection } from "next/server";
 import { AppShell } from "@/components/app-shell";
 import { getDashboardData } from "@/lib/dashboard";
 
 export default async function Page() {
+  await requireRoles("administrator", "analyst");
   await connection();
   const dashboard = await getDashboardData();
 

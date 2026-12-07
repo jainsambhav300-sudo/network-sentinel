@@ -42,6 +42,8 @@ services:
     build:
       context: ./apps/api
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the runtime-role URL in .env}
       DEMO_TENANT_ID: ${DEMO_TENANT_ID:-local-demo}
       EVE_LOG_PATH: /var/log/suricata/eve.json

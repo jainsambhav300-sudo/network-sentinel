@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from sqlalchemy.engine import make_url
 
@@ -28,6 +29,15 @@ class Settings:
     eve_log_path: Path
     ingest_interval: float
     eve_source_id: str = "local"
+    web_origins: frozenset[str] = frozenset(
+        {"http://localhost:3000", "http://127.0.0.1:3000"}
+    )
+    session_cookie_secure: bool = False
+    session_ttl_seconds: int = 8 * 60 * 60
+
+    @property
+    def session_cookie_name(self) -> str:
+        return "__Host-ns_session" if self.session_cookie_secure else "ns_session"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -56,10 +66,39 @@ class Settings:
         if interval < 0.2 or interval > 60:
             raise ValueError("EVE_INGEST_INTERVAL_SECONDS must be between 0.2 and 60")
 
+        app_env = os.getenv("APP_ENV", "development").strip().lower()
+        if app_env not in {"development", "staging", "production"}:
+            raise ValueError("APP_ENV must be development, staging, or production")
+        origins = frozenset(
+            origin.strip().rstrip("/")
+            for origin in os.getenv(
+                "WEB_ORIGINS",
+                "http://localhost:3000,http://127.0.0.1:3000",
+            ).split(",")
+            if origin.strip()
+        )
+        if not origins:
+            raise ValueError("WEB_ORIGINS must contain at least one origin")
+        for origin in origins:
+            parsed_origin = urlsplit(origin)
+            if (
+                parsed_origin.scheme not in {"http", "https"}
+                or not parsed_origin.netloc
+                or parsed_origin.path
+                or parsed_origin.query
+                or parsed_origin.fragment
+            ):
+                raise ValueError("WEB_ORIGINS must contain only HTTP(S) origins")
+        cookie_secure = app_env != "development"
+        if cookie_secure and any(not origin.startswith("https://") for origin in origins):
+            raise ValueError("Non-development WEB_ORIGINS must use HTTPS")
+
         return cls(
             database_url=database_url,
             tenant_id=tenant_id,
             eve_log_path=Path(os.getenv("EVE_LOG_PATH", "/var/log/suricata/eve.json")),
             ingest_interval=interval,
             eve_source_id=os.getenv("EVE_SOURCE_ID", "local"),
+            web_origins=origins,
+            session_cookie_secure=cookie_secure,
         )

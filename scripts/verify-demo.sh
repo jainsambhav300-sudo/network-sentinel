@@ -7,6 +7,57 @@ cd "$REPO_ROOT"
 API_URL="http://127.0.0.1:${API_PORT:-8000}"
 DASHBOARD_URL="http://127.0.0.1:${WEB_PORT:-3000}"
 
+COOKIE_DIR="$(mktemp -d)"
+chmod 700 "$COOKIE_DIR"
+COOKIE_JAR="$COOKIE_DIR/cookies.txt"
+cleanup() {
+  if [[ -s "$COOKIE_JAR" ]]; then
+    curl --silent --show-error --max-time 5 --cookie "$COOKIE_JAR" \
+      --header "Origin: $DASHBOARD_URL" --request POST \
+      "$API_URL/api/auth/logout" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$COOKIE_DIR"
+}
+trap cleanup EXIT
+
+unauth_status="$(curl --silent --output /dev/null --write-out '%{http_code}' "$API_URL/api/dashboard")"
+[[ "$unauth_status" == "401" ]] || {
+  echo "FAIL: unauthenticated dashboard API returned HTTP $unauth_status" >&2
+  exit 1
+}
+echo "PASS: unauthenticated dashboard API is denied"
+
+python3 - "$API_URL" "$DASHBOARD_URL" "$COOKIE_JAR" <<'PY'
+import getpass
+import http.cookiejar
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+api_url, web_url, cookie_path = sys.argv[1:]
+username = input("Administrator username: ").strip()
+password = getpass.getpass("Administrator password: ")
+jar = http.cookiejar.LWPCookieJar(cookie_path)
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+request = urllib.request.Request(
+    api_url + "/api/auth/login",
+    data=json.dumps({"username": username, "password": password}).encode("utf-8"),
+    headers={"Content-Type": "application/json", "Origin": web_url},
+    method="POST",
+)
+try:
+    with opener.open(request, timeout=10) as response:
+        if response.status != 200:
+            raise SystemExit("Administrator sign-in failed.")
+except urllib.error.HTTPError:
+    raise SystemExit("Administrator sign-in failed.") from None
+jar.save(ignore_discard=True, ignore_expires=True)
+os.chmod(cookie_path, 0o600)
+print("PASS: authenticated demo session established")
+PY
+
 health="$(curl --fail --silent --show-error --max-time 5 "$API_URL/healthz")"
 [[ "$health" == *'"status":"ok"'* ]] || {
   echo "FAIL: FastAPI health response: $health" >&2
@@ -14,8 +65,8 @@ health="$(curl --fail --silent --show-error --max-time 5 "$API_URL/healthz")"
 }
 echo "PASS: FastAPI and PostgreSQL health"
 
-dashboard="$(curl --fail --silent --show-error --max-time 10 "$API_URL/api/dashboard")"
-events="$(curl --fail --silent --show-error --max-time 10 "$API_URL/api/events?limit=100")"
+dashboard="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$API_URL/api/dashboard")"
+events="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$API_URL/api/events?limit=100")"
 python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["total_events"] >= 1; assert d["alert_count"] >= 1; assert d["severity_counts"]["medium"] >= 1; assert any(a["signature"] == "NETWORK-SENTINEL TEST TCP connection to port 8080" and a["is_demo"] for a in d["alerts"])' <<<"$dashboard"
 python3 -c 'import json,sys; d=json.load(sys.stdin); assert any(e["event_type"] == "alert" and e["is_demo"] for e in d["items"]); assert any(e["event_type"] == "flow" for e in d["items"])' <<<"$events"
 echo "PASS: API returns stored events and the controlled Suricata test detection"
@@ -27,7 +78,7 @@ db_events="$(docker compose exec -T postgres psql \
 [[ "$db_events" =~ ^[0-9]+$ ]] && (( db_events >= 1 ))
 echo "PASS: PostgreSQL contains $db_events persisted event rows"
 
-page="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
+page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
 [[ "$page" == *"API CONNECTED"* ]]
 [[ "$page" == *"Events processed"* ]]
 [[ "$page" == *"NETWORK-SENTINEL TEST TCP connection to port 8080"* ]]
@@ -35,18 +86,18 @@ page="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
 echo "PASS: overview renders live metrics and marks controlled demo telemetry"
 
 for route in alerts events assets sensors investigations; do
-  page="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/$route")"
+  page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/$route")"
   [[ "$page" == *"API CONNECTED"* ]] || {
     echo "FAIL: $route page did not render with backend connectivity" >&2
     exit 1
   }
 done
 alert_id="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["event_type"] == "alert"))' <<<"$events")"
-alert_detail="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/alerts/$alert_id")"
+alert_detail="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/alerts/$alert_id")"
 [[ "$alert_detail" == *"Inspect raw Suricata EVE JSON"* ]]
 [[ "$alert_detail" == *"Signature ID"* ]]
 event_id="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["event_type"] == "flow"))' <<<"$events")"
-event_detail="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/events/$event_id")"
+event_detail="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/events/$event_id")"
 [[ "$event_detail" == *"Record ID"* || "$event_detail" == *"Flow ID"* ]]
 echo "PASS: all sections and metadata/raw-event detail routes render"
 

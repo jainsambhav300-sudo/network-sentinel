@@ -9,10 +9,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import create_auth_router
 from app.config import Settings
 from app.database import build_engine, build_session_factory
 from app.ingestion import ingest_eve_file
-from app.models import SecurityEvent
+from app.models import SecurityEvent, UserAccount
 
 
 logger = logging.getLogger("network_sentinel.api")
@@ -126,6 +127,9 @@ def create_app(
         with session_factory() as session:
             yield session
 
+    auth_router, _, require_roles = create_auth_router(settings, get_session)
+    app.include_router(auth_router, prefix="/api")
+
     @app.get("/healthz")
     def healthz(session: Session = Depends(get_session)) -> dict[str, str]:
         try:
@@ -135,7 +139,10 @@ def create_app(
         return {"status": "ok"}
 
     @app.get("/api/dashboard")
-    def dashboard(session: Session = Depends(get_session)) -> dict[str, Any]:
+    def dashboard(
+        session: Session = Depends(get_session),
+        _: UserAccount = Depends(require_roles("administrator", "analyst", "viewer")),
+    ) -> dict[str, Any]:
         tenant_filter = SecurityEvent.tenant_id == settings.tenant_id
         total_events = session.scalar(
             select(func.count()).select_from(SecurityEvent).where(tenant_filter)
@@ -226,6 +233,7 @@ def create_app(
     def events(
         limit: int = Query(default=100, ge=1, le=500),
         session: Session = Depends(get_session),
+        _: UserAccount = Depends(require_roles("administrator", "analyst")),
     ) -> dict[str, Any]:
         rows = session.scalars(
             select(SecurityEvent)
@@ -239,6 +247,7 @@ def create_app(
     def event_detail(
         event_id: int,
         session: Session = Depends(get_session),
+        _: UserAccount = Depends(require_roles("administrator", "analyst")),
     ) -> dict[str, Any]:
         event = session.scalar(
             select(SecurityEvent).where(

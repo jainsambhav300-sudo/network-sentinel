@@ -1,6 +1,7 @@
 import asyncio
+import hashlib
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 
@@ -11,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app.config import Settings
 from app.database import Base
 from app.main import create_app
-from app.models import SecurityEvent
+from app.models import AuthSession, SecurityEvent, UserAccount
 
 
 class DashboardApiTests(unittest.TestCase):
@@ -73,6 +74,24 @@ class DashboardApiTests(unittest.TestCase):
                     ),
                 ]
             )
+        token = "existing-api-test-session"
+        with self.session_factory.begin() as session:
+            user = UserAccount(
+                username="analyst@example.test",
+                password_hash="test-only-unused-hash",
+                role="analyst",
+                is_active=True,
+            )
+            session.add(user)
+            session.flush()
+            session.add(
+                AuthSession(
+                    token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                    user_id=user.id,
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+                )
+            )
+        self.auth_cookie = f"ns_session={token}"
         settings = Settings(
             database_url="sqlite://",
             tenant_id="local-demo",
@@ -95,7 +114,7 @@ class DashboardApiTests(unittest.TestCase):
                 transport=httpx.ASGITransport(app=self.app),
                 base_url="http://test",
             ) as client:
-                return await client.get(path)
+                return await client.get(path, headers={"cookie": self.auth_cookie})
 
         return asyncio.run(send_request())
 

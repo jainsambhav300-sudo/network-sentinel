@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+
 export type SuricataAlertMetadata = {
   gid?: number | null;
   signature_id?: number | null;
@@ -58,6 +60,12 @@ export type DashboardData = {
   alerts: DashboardAlert[];
 };
 
+async function sessionHeaders(): Promise<HeadersInit> {
+  const jar = await cookies();
+  const cookie = jar.toString();
+  return cookie ? { cookie } : {};
+}
+
 function apiBaseUrl() {
   return process.env.API_URL ?? "http://127.0.0.1:8000";
 }
@@ -65,6 +73,7 @@ function apiBaseUrl() {
 export async function getDashboardData(): Promise<DashboardData | null> {
   try {
     const response = await fetch(new URL("/api/dashboard", apiBaseUrl()), {
+      headers: await sessionHeaders(),
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
@@ -82,6 +91,7 @@ export async function getSecurityEvents(
     const response = await fetch(
       new URL(`/api/events?limit=${limit}`, apiBaseUrl()),
       {
+        headers: await sessionHeaders(),
         cache: "no-store",
         signal: AbortSignal.timeout(5000),
       },
@@ -101,6 +111,7 @@ export async function getSecurityEventDetail(
 ): Promise<SecurityEventDetailResult> {
   try {
     const response = await fetch(new URL(`/api/events/${id}`, apiBaseUrl()), {
+      headers: await sessionHeaders(),
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
