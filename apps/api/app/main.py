@@ -17,6 +17,7 @@ from app.models import SecurityEvent
 
 logger = logging.getLogger("network_sentinel.api")
 SEVERITY_NAMES = {1: "critical", 2: "high", 3: "medium", 4: "low"}
+DEMO_RULE_SIGNATURE_IDS = {1000001}
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -27,8 +28,37 @@ def _as_utc(value: datetime | None) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
-def _event_payload(event: SecurityEvent) -> dict[str, Any]:
-    return {
+def _event_payload(event: SecurityEvent, *, include_raw: bool = False) -> dict[str, Any]:
+    raw_event = event.raw_event if isinstance(event.raw_event, dict) else {}
+    alert = raw_event.get("alert")
+    alert = alert if isinstance(alert, dict) else {}
+    metadata = {
+        key: value
+        for key, value in {
+            "flow_id": raw_event.get("flow_id"),
+            "direction": raw_event.get("direction"),
+            "packet_source": raw_event.get("pkt_src"),
+            "community_id": raw_event.get("community_id"),
+            "interface": raw_event.get("in_iface"),
+            "transaction_id": raw_event.get("tx_id"),
+            "app_protocol": raw_event.get("app_proto"),
+        }.items()
+        if value is not None and value != ""
+    }
+    alert_metadata = {
+        key: value
+        for key, value in {
+            "gid": alert.get("gid"),
+            "signature_id": alert.get("signature_id"),
+            "revision": alert.get("rev"),
+            "category": alert.get("category"),
+            "action": alert.get("action"),
+        }.items()
+        if value is not None and value != ""
+    }
+    if alert_metadata:
+        metadata["alert"] = alert_metadata
+    payload = {
         "id": event.id,
         "timestamp": _as_utc(event.occurred_at),
         "event_type": event.event_type,
@@ -40,7 +70,12 @@ def _event_payload(event: SecurityEvent) -> dict[str, Any]:
         "severity": event.alert_severity,
         "severity_label": SEVERITY_NAMES.get(event.alert_severity),
         "signature": event.alert_signature,
+        "metadata": metadata,
+        "is_demo": alert.get("signature_id") in DEMO_RULE_SIGNATURE_IDS,
     }
+    if include_raw:
+        payload["raw_event"] = raw_event
+    return payload
 
 
 def create_app(
@@ -116,6 +151,12 @@ def create_app(
         alert_count = session.scalar(
             select(func.count()).select_from(SecurityEvent).where(alert_filter)
         ) or 0
+        demo_signature_id = SecurityEvent.raw_event["alert"]["signature_id"].as_integer()
+        demo_alert_count = session.scalar(
+            select(func.count())
+            .select_from(SecurityEvent)
+            .where(alert_filter, demo_signature_id.in_(DEMO_RULE_SIGNATURE_IDS))
+        ) or 0
         critical_count = session.scalar(
             select(func.count())
             .select_from(SecurityEvent)
@@ -180,6 +221,7 @@ def create_app(
             "last_event_at": _as_utc(last_event.occurred_at) if last_event else None,
             "total_events": total_events,
             "alert_count": alert_count,
+            "demo_alert_count": demo_alert_count,
             "critical_count": critical_count,
             "unique_assets": unique_assets,
             "severity_counts": severity_counts,
@@ -199,6 +241,21 @@ def create_app(
             .limit(limit)
         ).all()
         return {"tenant_id": settings.tenant_id, "items": [_event_payload(row) for row in rows]}
+
+    @app.get("/api/events/{event_id}")
+    def event_detail(
+        event_id: int,
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        event = session.scalar(
+            select(SecurityEvent).where(
+                SecurityEvent.id == event_id,
+                SecurityEvent.tenant_id == settings.tenant_id,
+            )
+        )
+        if event is None:
+            raise HTTPException(status_code=404, detail="event not found")
+        return _event_payload(event, include_raw=True)
 
     return app
 

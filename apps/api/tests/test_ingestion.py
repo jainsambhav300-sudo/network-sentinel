@@ -55,6 +55,35 @@ class EveFileIngestionTests(unittest.TestCase):
         self.assertEqual(len(events), 6)
         self.assertEqual([event.tenant_id for event in events].count("local-demo"), 4)
 
+    def test_keeps_separate_replays_but_does_not_duplicate_a_reread(self):
+        first = json.dumps(eve_line("2026-12-04T06:30:00Z"))
+        second = json.dumps(eve_line("2026-12-04T06:31:00Z"))
+        self.path.write_text(first + "\n" + second + "\n", encoding="utf-8")
+
+        initial = ingest_eve_file(
+            self.session_factory,
+            tenant_id="local-demo",
+            path=self.path,
+            source_id="demo-run",
+        )
+        reread = ingest_eve_file(
+            self.session_factory,
+            tenant_id="local-demo",
+            path=self.path,
+            source_id="demo-run",
+        )
+
+        with self.session_factory() as session:
+            events = session.scalars(
+                select(SecurityEvent).order_by(SecurityEvent.occurred_at)
+            ).all()
+
+        self.assertEqual(initial, 2)
+        self.assertEqual(reread, 0)
+        self.assertEqual(len(events), 2)
+        self.assertNotEqual(events[0].event_key, events[1].event_key)
+        self.assertNotEqual(events[0].occurred_at, events[1].occurred_at)
+
     def test_waits_for_a_partial_line_before_advancing_the_cursor(self):
         complete = json.dumps(eve_line("2026-12-04T06:30:00Z"))
         partial = json.dumps(eve_line("2026-12-04T06:31:00Z"))

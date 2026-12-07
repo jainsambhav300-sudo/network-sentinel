@@ -1,3 +1,22 @@
+export type SuricataAlertMetadata = {
+  gid?: number | null;
+  signature_id?: number | null;
+  revision?: number | null;
+  category?: string | null;
+  action?: string | null;
+};
+
+export type SuricataMetadata = {
+  flow_id?: number | string | null;
+  direction?: string | null;
+  packet_source?: string | null;
+  community_id?: string | null;
+  interface?: string | null;
+  transaction_id?: number | string | null;
+  app_protocol?: string | null;
+  alert?: SuricataAlertMetadata;
+};
+
 export type SecurityRecord = {
   id: number;
   timestamp: string | null;
@@ -10,46 +29,86 @@ export type SecurityRecord = {
   severity: number | null;
   severity_label: string | null;
   signature: string | null;
+  metadata: SuricataMetadata;
+  is_demo: boolean;
 };
+
+export type SecurityEventDetail = SecurityRecord & {
+  raw_event: Record<string, unknown>;
+};
+
+export type SecurityEventDetailResult =
+  | { state: "available"; event: SecurityEventDetail }
+  | { state: "not_found" }
+  | { state: "unavailable" };
+
 export type DashboardAlert = SecurityRecord;
+
 export type DashboardData = {
   tenant_id: string;
   source_state: "connected" | "waiting";
   last_event_at: string | null;
   total_events: number;
   alert_count: number;
+  demo_alert_count: number;
   critical_count: number;
   unique_assets: number;
   severity_counts: Record<"critical" | "high" | "medium" | "low", number>;
   event_activity: Array<{ hour: string; count: number }>;
   alerts: DashboardAlert[];
 };
+
+function apiBaseUrl() {
+  return process.env.API_URL ?? "http://127.0.0.1:8000";
+}
+
 export async function getDashboardData(): Promise<DashboardData | null> {
-  const u = process.env.API_URL ?? "http://127.0.0.1:8000";
   try {
-    const r = await fetch(new URL("/api/dashboard", u), {
+    const response = await fetch(new URL("/api/dashboard", apiBaseUrl()), {
       cache: "no-store",
       signal: AbortSignal.timeout(3000),
     });
-    if (!r.ok) return null;
-    return (await r.json()) as DashboardData;
+    if (!response.ok) return null;
+    return (await response.json()) as DashboardData;
   } catch {
     return null;
   }
 }
+
 export async function getSecurityEvents(
   limit = 500,
 ): Promise<SecurityRecord[] | null> {
-  const u = process.env.API_URL ?? "http://127.0.0.1:8000";
   try {
-    const r = await fetch(new URL(`/api/events?limit=${limit}`, u), {
+    const response = await fetch(
+      new URL(`/api/events?limit=${limit}`, apiBaseUrl()),
+      {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      items?: SecurityRecord[];
+    };
+    return Array.isArray(payload.items) ? payload.items : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getSecurityEventDetail(
+  id: number,
+): Promise<SecurityEventDetailResult> {
+  try {
+    const response = await fetch(new URL(`/api/events/${id}`, apiBaseUrl()), {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
     });
-    if (!r.ok) return null;
-    const d = (await r.json()) as { items?: SecurityRecord[] };
-    return Array.isArray(d.items) ? d.items : null;
+    if (response.status === 404) return { state: "not_found" };
+    if (!response.ok) return { state: "unavailable" };
+    const event = (await response.json()) as SecurityEventDetail;
+    return { state: "available", event };
   } catch {
-    return null;
+    return { state: "unavailable" };
   }
 }

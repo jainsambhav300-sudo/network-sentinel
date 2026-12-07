@@ -6,6 +6,7 @@ export default async function Page() {
   await connection();
   const [d, e] = await Promise.all([getDashboardData(), getSecurityEvents()]);
   const alerts = e?.filter((x) => x.event_type === "alert") ?? [];
+  const demoAlerts = alerts.filter((alert) => alert.is_demo).length;
   return (
     <AppShell
       activePath="/alerts"
@@ -13,10 +14,26 @@ export default async function Page() {
       description="Review and filter stored Suricata detections."
       dashboard={d}
     >
-      <p className="summary">
-        <b>{alerts.length}</b> alert records · Status updates are not supported
-        by the API.
-      </p>
+      <div className="section-summary">
+        <div>
+          <strong>{e === null ? "—" : alerts.length.toLocaleString()}</strong>
+          <span>alerts in latest API result</span>
+        </div>
+        <p>
+          Detection details come from EVE JSON. Alert status updates are not
+          supported by the API.
+        </p>
+      </div>
+      {demoAlerts > 0 && (
+        <div className="demo-notice" role="note">
+          <strong>Controlled demonstration traffic</strong>
+          <span>
+            {demoAlerts} alert{demoAlerts === 1 ? "" : "s"} in this result match
+            local test rule SID 1000001 and were generated from the controlled
+            demonstration PCAP. They are not customer incidents.
+          </span>
+        </div>
+      )}
       {e === null ? (
         <p className="error" role="alert">
           Alert records could not be loaded.

@@ -20,6 +20,21 @@ class DashboardApiTests(unittest.TestCase):
         self.engine = create_engine(f"sqlite:///{Path(self.directory.name) / 'api.db'}")
         Base.metadata.create_all(self.engine)
         self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
+        self.alert_raw = {
+            "event_type": "alert",
+            "flow_id": 123456,
+            "direction": "to_server",
+            "pkt_src": "wire/pcap",
+            "alert": {
+                "action": "allowed",
+                "gid": 1,
+                "signature_id": 1000001,
+                "rev": 1,
+                "signature": "NETWORK-SENTINEL TEST TCP connection to port 8080",
+                "category": "",
+                "severity": 3,
+            },
+        }
         with self.session_factory.begin() as session:
             session.add_all(
                 [
@@ -29,11 +44,13 @@ class DashboardApiTests(unittest.TestCase):
                         occurred_at=datetime(2026, 12, 4, 6, 30, tzinfo=timezone.utc),
                         event_type="alert",
                         src_ip="192.0.2.10",
+                        src_port=45678,
                         dest_ip="198.51.100.20",
+                        dest_port=8080,
                         protocol="TCP",
-                        alert_signature="Test alert",
-                        alert_severity=1,
-                        raw_event={"event_type": "alert"},
+                        alert_signature="NETWORK-SENTINEL TEST TCP connection to port 8080",
+                        alert_severity=3,
+                        raw_event=self.alert_raw,
                     ),
                     SecurityEvent(
                         tenant_id="local-demo",
@@ -91,9 +108,11 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(body["tenant_id"], "local-demo")
         self.assertEqual(body["total_events"], 2)
         self.assertEqual(body["alert_count"], 1)
-        self.assertEqual(body["critical_count"], 1)
+        self.assertEqual(body["demo_alert_count"], 1)
+        self.assertEqual(body["critical_count"], 0)
+        self.assertEqual(body["severity_counts"]["medium"], 1)
         self.assertEqual(body["unique_assets"], 2)
-        self.assertEqual(body["alerts"][0]["signature"], "Test alert")
+        self.assertEqual(body["alerts"][0]["signature"], "NETWORK-SENTINEL TEST TCP connection to port 8080")
         self.assertNotIn("Other tenant alert", str(body))
 
     def test_events_endpoint_caps_results_and_returns_normalized_fields(self):
@@ -103,6 +122,22 @@ class DashboardApiTests(unittest.TestCase):
         body = response.json()
         self.assertEqual(len(body["items"]), 1)
         self.assertEqual(body["items"][0]["event_type"], "flow")
+
+    def test_event_detail_returns_raw_suricata_metadata_and_demo_classification(self):
+        response = self._get("/api/events/1")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["raw_event"], self.alert_raw)
+        self.assertEqual(body["metadata"]["flow_id"], 123456)
+        self.assertEqual(body["metadata"]["direction"], "to_server")
+        self.assertEqual(body["metadata"]["alert"]["signature_id"], 1000001)
+        self.assertTrue(body["is_demo"])
+
+    def test_event_detail_does_not_expose_another_tenant(self):
+        response = self._get("/api/events/3")
+
+        self.assertEqual(response.status_code, 404)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,13 @@ export default async function Home() {
   const d = await getDashboardData();
   const cards = [
     ["Events processed", d?.total_events ?? 0, "Stored Suricata EVE events"],
-    ["Alert events", d?.alert_count ?? 0, "Detection records"],
+    [
+      "Alert events",
+      d?.alert_count ?? 0,
+      d?.demo_alert_count
+        ? `Includes ${d.demo_alert_count} controlled demo detections`
+        : "Stored Suricata detections",
+    ],
     ["Critical alerts", d?.critical_count ?? 0, "Severity 1 detections"],
     [
       "Unique IPs observed",
@@ -47,7 +53,7 @@ export default async function Home() {
         {cards.map(([label, value, note]) => (
           <article className="metric" key={label}>
             <span>{label}</span>
-            <b>{Number(value).toLocaleString()}</b>
+            <b>{d ? Number(value).toLocaleString() : "—"}</b>
             <small>{note}</small>
           </article>
         ))}
@@ -68,8 +74,10 @@ export default async function Home() {
                 }}
               />
             ))}
-            {d?.event_activity.every((x) => x.count === 0) && (
-              <em>No events in this period</em>
+            {(!d || d.event_activity.every((x) => x.count === 0)) && (
+              <em>
+                {d ? "No events in this period" : "Event data unavailable"}
+              </em>
             )}
           </div>
           <div className="axis">
@@ -93,7 +101,7 @@ export default async function Home() {
               <div className="severity-row" key={key}>
                 <div>
                   {label}
-                  <b>{n}</b>
+                  <b>{d ? n : "—"}</b>
                 </div>
                 <div className="track">
                   <i
@@ -121,6 +129,7 @@ export default async function Home() {
                 <span className={`sev ${a.severity_label ?? "unknown"}`}>
                   {a.severity_label ?? "Unrated"}
                 </span>
+                {a.is_demo && <span className="demo-badge">DEMO</span>}
                 <strong>
                   {a.signature ?? "Suricata alert"}
                   <small>

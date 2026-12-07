@@ -1,34 +1,56 @@
 import { connection } from "next/server";
 import { AppShell } from "@/components/app-shell";
 import { getDashboardData } from "@/lib/dashboard";
+
+function formatTimestamp(value: string | null) {
+  if (!value) return "No timestamp available";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Invalid timestamp";
+  return (
+    new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "UTC",
+    }).format(date) + " UTC"
+  );
+}
+
 export default async function Page() {
   await connection();
-  const d = await getDashboardData(),
-    present = d?.source_state === "connected";
+  const dashboard = await getDashboardData();
+  const sourcePresent = dashboard?.source_state === "connected";
+  const sourceState =
+    dashboard === null
+      ? "SOURCE STATUS UNAVAILABLE"
+      : sourcePresent
+        ? "EVE FILE PRESENT"
+        : "WAITING FOR EVE FILE";
+
   return (
     <AppShell
       activePath="/sensors"
       title="Sensors"
       description="Telemetry source visibility reported by the API."
-      dashboard={d}
+      dashboard={dashboard}
     >
       <section className="panel capability">
-        <span className={`tag ${present ? "green" : "amber"}`}>
-          {present ? "EVE FILE PRESENT" : "WAITING FOR EVE FILE"}
+        <span
+          className={`tag ${dashboard === null ? "" : sourcePresent ? "green" : "amber"}`}
+        >
+          {sourceState}
         </span>
         <h2>Local EVE source</h2>
         <p>
           Configured Suricata event file · tenant{" "}
-          {d?.tenant_id ?? "unavailable"}
+          {dashboard?.tenant_id ?? "unavailable"}
         </p>
         <div className="count">
-          Last stored event: {d?.last_event_at ?? "No timestamp available"}
+          Last stored event: {formatTimestamp(dashboard?.last_event_at ?? null)}
         </div>
       </section>
       <p className="notice">
-        <b>Sensor health is not exposed.</b> The API reports file existence
-        only; it has no sensor registry, process health, heartbeat, or ingestion
-        lag.
+        <b>Sensor health is not exposed.</b> The API reports file presence only;
+        it does not report process health, heartbeat, or ingestion lag.
       </p>
     </AppShell>
   );

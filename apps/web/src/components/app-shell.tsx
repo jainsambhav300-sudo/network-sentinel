@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DashboardData } from "@/lib/dashboard";
 import { RefreshButton } from "./refresh-button";
+import { MobileNavigation } from "./mobile-navigation";
 const nav = [
   ["/", "Security Overview"],
   ["/alerts", "Security Alerts"],
@@ -66,6 +67,7 @@ export function AppShell({
       </aside>
       <section className="main-area">
         <header className="topbar">
+          <MobileNavigation activePath={activePath} />
           <span className="mobile-brand">
             NETWORK <i>SENTINEL</i>
           </span>
@@ -77,17 +79,6 @@ export function AppShell({
           </span>
           <RefreshButton />
         </header>
-        <nav className="mobile-nav" aria-label="Mobile navigation">
-          {nav.map(([href, label]) => (
-            <Link
-              key={href}
-              href={href}
-              className={activePath === href ? "active" : ""}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
         <div className="content">
           <p className="eyebrow">NETWORK SENTINEL / LOCAL TENANT</p>
           <h1>{title}</h1>
