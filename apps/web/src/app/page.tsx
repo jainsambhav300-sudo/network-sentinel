@@ -19,7 +19,7 @@ function Severity({ value }: { value: string | null }) {
 }
 
 function formatTime(value: string | null) {
-  if (!value) return "-w^~)-t";
+  if (!value) return "-";
   return new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
@@ -36,7 +36,7 @@ function formatHour(value: string) {
 }
 
 function formatAddress(address: string | null, port: number | null) {
-  if (!address) return +-u----T";
+  if (!address) return "-";
   return port ? `${address}:${port}` : address;
 }
 
@@ -110,22 +110,22 @@ export default async function Home() {
             <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-600">Workspace</p>
             <nav className="space-y-1" aria-label="Workspace">
               <div className="flex items-center gap-3 rounded-lg border border-cyan-400/10 bg-cyan-400/10 px-3 py-3 text-sm font-semibold text-cyan-300">
-                <span className="w-5 text-center text-lg" aria-hidden="true";-u----f</span>Dashboard
+                <span className="w-5 text-center text-lg" aria-hidden="true">D</span>Dashboard
               </div>
               <div className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500">
-                <span className="w-5 text-center text-lg" aria-hidden="true";-u----I</span>Security Alerts
+                <span className="w-5 text-center text-lg" aria-hidden="true">A</span>Security Alerts
               </div>
               <div className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500">
-                <span className="w-5 text-center text-lg" aria-hidden="true";-u----K</span>Event Explorer
+                <span className="w-5 text-center text-lg" aria-hidden="true">E</span>Event Explorer
               </div>
               <div className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500">
-                <span className="w-5 text-center text-lg" aria-hidden="true">--y--y-</span>Network Assets
+                <span className="w-5 text-center text-lg" aria-hidden="true">N</span>Network Assets
               </div>
               <div className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500">
-                <span className="w-5 text-center text-lg" aria-hidden="true">-w^~)-u</span>Sensors
+                <span className="w-5 text-center text-lg" aria-hidden="true">S</span>Sensors
               </div>
               <div className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500">
-                <span className="w-5 text-center text-lg" aria-hidden="true">--y--y-</span>Investigations
+                <span className="w-5 text-center text-lg" aria-hidden="true">I</span>Investigations
               </div>
             </nav>
           </div>
@@ -182,7 +182,7 @@ export default async function Home() {
                   <p className="text-xs font-medium text-slate-400">{metric.label}</p>
                   <div className="mt-4 flex items-end justify-between">
                     <p className="text-3xl font-semibold tracking-tight text-white">{metric.value.toLocaleString("en-US")}</p>
-                    <span className={`text-xs font-semibold ${metric.color}`}>{isAvailable ? "LIVE" : "-w^~)-t"}</span>
+                    <span className={`text-xs font-semibold ${metric.color}`}>{isAvailable ? "LIVE" : "-"}</span>
                   </div>
                   <p className="mt-2 text-[11px] text-slate-500">{metric.note}</p>
                 </div>
