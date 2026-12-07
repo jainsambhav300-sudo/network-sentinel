@@ -24,7 +24,19 @@ db_events="$(docker compose exec -T postgres psql -U "${POSTGRES_USER:-sentinel}
 echo "PASS: PostgreSQL contains ${db_events} event rows"
 
 page="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
-[[ "$page" == *"LIVE TELEMETRY"* ]]
+[[ "$page" == *"API CONNECTED"* ]]
 [[ "$page" == *"Events processed"* ]]
 [[ "$page" == *"NETWORK-SENTINEL TEST TCP connection to port 8080"* ]]
 echo "PASS: rendered Next.js dashboard shows live metrics and the Suricata detection"
+
+for route in alerts events assets sensors investigations; do
+  page="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/$route")"
+  [[ "$page" == *"API CONNECTED"* ]] || { echo "FAIL: $route page did not render with backend connectivity" >&2; exit 1; }
+done
+alert_id="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["event_type"] == "alert"))' <<<"$events")"
+alert_detail="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/alerts/$alert_id")"
+[[ "$alert_detail" == *"NETWORK-SENTINEL TEST TCP connection to port 8080"* ]]
+event_id="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["id"] for x in d["items"] if x["event_type"] == "flow"))' <<<"$events")"
+event_detail="$(curl --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/events/$event_id")"
+[[ "$event_detail" == *"Record ID"* ]]
+echo "PASS: all section routes and API-backed alert/event detail pages render"
