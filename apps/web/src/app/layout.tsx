@@ -1,3 +1,14 @@
-import type {Metadata} from "next";import "./globals.css";
-export const metadata:Metadata={title:"Network Sentinel | Security Operations",description:"Tenant-scoped network telemetry and Suricata security detections."};
-export default function RootLayout({children}:LayoutProps<"/">){return <html lang="en" className="h-full antialiased"><body className="min-h-full flex flex-col">{children}</body></html>}
+import type { Metadata } from "next";
+import "./globals.css";
+export const metadata: Metadata = {
+  title: "Network Sentinel | Security Operations",
+  description:
+    "Tenant-scoped network telemetry and Suricata security detections.",
+};
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">{children}</body>
+    </html>
+  );
+}

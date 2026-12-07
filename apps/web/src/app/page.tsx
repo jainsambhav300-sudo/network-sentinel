@@ -1,8 +1,144 @@
-import{connection}from"next/server";import Link from"next/link";import{AppShell}from"@/components/app-shell";import{getDashboardData}from"@/lib/dashboard";
-function fmt(v:string|null){if(!v)return"No events received";return new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"}).format(new Date(v))+" UTC"}
-export default async function Home(){await connection();const d=await getDashboardData();const cards=[["Events processed",d?.total_events??0,"Stored Suricata EVE events"],["Alert events",d?.alert_count??0,"Detection records"],["Critical alerts",d?.critical_count??0,"Severity 1 detections"],["Unique IPs observed",d?.unique_assets??0,"Derived from event addresses"]];const max=Math.max(1,...(d?.event_activity??[]).map(x=>x.count));const sev=[["Critical","critical","rose"],["High","high","orange"],["Medium","medium","amber"],["Low","low","blue"]] as const;
-return <AppShell activePath="/" title="Security Overview" description="Live view of stored network telemetry and Suricata detections." dashboard={d}><p className="summary">Metrics from tenant event store · Last event: <b>{fmt(d?.last_event_at??null)}</b></p>
-<div className="metrics">{cards.map(([label,value,note])=><article className="metric" key={label}><span>{label}</span><b>{Number(value).toLocaleString()}</b><small>{note}</small></article>)}</div>
-<div className="overview"><section className="panel"><h2>Event activity</h2><p>Events by hour · last 24 hours UTC</p><div className="chart" aria-label="Hourly event activity">{(d?.event_activity??[]).map(x=><span key={x.hour} title={`${x.hour}: ${x.count} events`} style={{height:x.count?`${Math.max(4,x.count/max*100)}%`:"0%"}}/>)}{d?.event_activity.every(x=>x.count===0)&&<em>No events in this period</em>}</div><div className="axis"><span>24 hours ago</span><span>UTC</span><span>Now</span></div></section>
-<section className="panel"><div className="panel-title"><div><h2>Alert severity</h2><p>Stored Suricata alerts</p></div><Link href="/alerts">View alerts →</Link></div>{sev.map(([label,key,color])=>{const n=d?.severity_counts[key]??0,total=d?.alert_count??0;return <div className="severity-row" key={key}><div>{label}<b>{n}</b></div><div className="track"><i className={color} style={{width:total?`${n/total*100}%`:"0%"}}/></div></div>})}</section></div>
-<section className="panel recent"><div className="panel-title"><div><h2>Recent security alerts</h2><p>Latest alert records received from Suricata</p></div><Link href="/alerts">All alerts →</Link></div>{d?.alerts.length?<div>{d.alerts.slice(0,5).map(a=><Link className="alert-row" href={`/alerts/${a.id}`} key={a.id}><span className={`sev ${a.severity_label??"unknown"}`}>{a.severity_label??"Unrated"}</span><strong>{a.signature??"Suricata alert"}<small>{a.src_ip??"—"} → {a.dest_ip??"—"}</small></strong><time>{fmt(a.timestamp)}</time>→</Link>)}</div>:<p className="empty">No alert events ingested yet.</p>}</section><p className="overview-links"><span>Suricata EVE JSON · tenant scoped</span><Link href="/events">Explore events →</Link></p></AppShell>}
+import { connection } from "next/server";
+import Link from "next/link";
+import { AppShell } from "@/components/app-shell";
+import { getDashboardData } from "@/lib/dashboard";
+function fmt(v: string | null) {
+  if (!v) return "No events received";
+  return (
+    new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "UTC",
+    }).format(new Date(v)) + " UTC"
+  );
+}
+export default async function Home() {
+  await connection();
+  const d = await getDashboardData();
+  const cards = [
+    ["Events processed", d?.total_events ?? 0, "Stored Suricata EVE events"],
+    ["Alert events", d?.alert_count ?? 0, "Detection records"],
+    ["Critical alerts", d?.critical_count ?? 0, "Severity 1 detections"],
+    [
+      "Unique IPs observed",
+      d?.unique_assets ?? 0,
+      "Derived from event addresses",
+    ],
+  ];
+  const max = Math.max(1, ...(d?.event_activity ?? []).map((x) => x.count));
+  const sev = [
+    ["Critical", "critical", "rose"],
+    ["High", "high", "orange"],
+    ["Medium", "medium", "amber"],
+    ["Low", "low", "blue"],
+  ] as const;
+  return (
+    <AppShell
+      activePath="/"
+      title="Security Overview"
+      description="Live view of stored network telemetry and Suricata detections."
+      dashboard={d}
+    >
+      <p className="summary">
+        Metrics from tenant event store · Last event:{" "}
+        <b>{fmt(d?.last_event_at ?? null)}</b>
+      </p>
+      <div className="metrics">
+        {cards.map(([label, value, note]) => (
+          <article className="metric" key={label}>
+            <span>{label}</span>
+            <b>{Number(value).toLocaleString()}</b>
+            <small>{note}</small>
+          </article>
+        ))}
+      </div>
+      <div className="overview">
+        <section className="panel">
+          <h2>Event activity</h2>
+          <p>Events by hour · last 24 hours UTC</p>
+          <div className="chart" aria-label="Hourly event activity">
+            {(d?.event_activity ?? []).map((x) => (
+              <span
+                key={x.hour}
+                title={`${x.hour}: ${x.count} events`}
+                style={{
+                  height: x.count
+                    ? `${Math.max(4, (x.count / max) * 100)}%`
+                    : "0%",
+                }}
+              />
+            ))}
+            {d?.event_activity.every((x) => x.count === 0) && (
+              <em>No events in this period</em>
+            )}
+          </div>
+          <div className="axis">
+            <span>24 hours ago</span>
+            <span>UTC</span>
+            <span>Now</span>
+          </div>
+        </section>
+        <section className="panel">
+          <div className="panel-title">
+            <div>
+              <h2>Alert severity</h2>
+              <p>Stored Suricata alerts</p>
+            </div>
+            <Link href="/alerts">View alerts →</Link>
+          </div>
+          {sev.map(([label, key, color]) => {
+            const n = d?.severity_counts[key] ?? 0,
+              total = d?.alert_count ?? 0;
+            return (
+              <div className="severity-row" key={key}>
+                <div>
+                  {label}
+                  <b>{n}</b>
+                </div>
+                <div className="track">
+                  <i
+                    className={color}
+                    style={{ width: total ? `${(n / total) * 100}%` : "0%" }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+      <section className="panel recent">
+        <div className="panel-title">
+          <div>
+            <h2>Recent security alerts</h2>
+            <p>Latest alert records received from Suricata</p>
+          </div>
+          <Link href="/alerts">All alerts →</Link>
+        </div>
+        {d?.alerts.length ? (
+          <div>
+            {d.alerts.slice(0, 5).map((a) => (
+              <Link className="alert-row" href={`/alerts/${a.id}`} key={a.id}>
+                <span className={`sev ${a.severity_label ?? "unknown"}`}>
+                  {a.severity_label ?? "Unrated"}
+                </span>
+                <strong>
+                  {a.signature ?? "Suricata alert"}
+                  <small>
+                    {a.src_ip ?? "—"} → {a.dest_ip ?? "—"}
+                  </small>
+                </strong>
+                <time>{fmt(a.timestamp)}</time>→
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="empty">No alert events ingested yet.</p>
+        )}
+      </section>
+      <p className="overview-links">
+        <span>Suricata EVE JSON · tenant scoped</span>
+        <Link href="/events">Explore events →</Link>
+      </p>
+    </AppShell>
+  );
+}
