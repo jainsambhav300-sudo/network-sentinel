@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-network_sentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-network-sentinel-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel} -d ${POSTGRES_DB:-network_sentinel}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  suricata-demo:
+    build:
+      context: ./infrastructure/suricata
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        python3 /fixtures/generate_test_pcap.py --output /tmp/network-sentinel-test.pcap &&
+        suricata -c /etc/suricata/suricata.yaml
+        -r /tmp/network-sentinel-test.pcap
+        -S /rules/local-test.rules
+        -l /logs && chmod 0644 /logs/eve.json
+    volumes:
+      - ${EVE_OUTPUT_DIR:-./data/demo-suricata}:/logs
+      - ./tests/fixtures/pcap/generate_test_pcap.py:/fixtures/generate_test_pcap.py:ro
+      - ./rules/network/custom/local-test.rules:/rules/local-test.rules:ro
+    network_mode: none
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD:-network-sentinel-local}@postgres:5432/${POSTGRES_DB:-network_sentinel}
+      DEMO_TENANT_ID: ${DEMO_TENANT_ID:-local-demo}
+      EVE_LOG_PATH: /var/log/suricata/eve.json
+      EVE_INGEST_INTERVAL_SECONDS: ${EVE_INGEST_INTERVAL_SECONDS:-1}
+      EVE_SOURCE_ID: ${DEMO_RUN_ID:-manual}
+    volumes:
+      - ${EVE_OUTPUT_DIR:-./data/demo-suricata}:/var/log/suricata:ro
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      suricata-demo:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+    environment:
+      API_URL: http://api:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
