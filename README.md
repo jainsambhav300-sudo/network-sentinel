@@ -44,3 +44,36 @@ The web image uses Node 22, which satisfies Next.js. WSL's Node 18 does not.
 The demo uses a fixed tenant ID from `DEMO_TENANT_ID`, scopes all event queries by that tenant, and keeps PostgreSQL private to the Compose network. API and dashboard ports bind to `127.0.0.1`. There is no authentication or authorization layer yet; do not expose or deploy this demo. Production multi-tenant access must derive tenant identity from an authenticated principal before enabling multiple tenants.
 
 See [Project Status](docs/PROJECT_STATUS.md).
+
+## Database credentials and migrations
+
+The API uses `DATABASE_URL` with the `network_sentinel_runtime` role. The separate `MIGRATION_DATABASE_URL` is used only by the one-off migration container; it is never included in the API service environment. The PostgreSQL bootstrap administrator credential is used only by the database service and one-time role provisioning. Keep all three values in the ignored, owner-readable `.env` file or a deployment secret manager. Compose has no credential defaults and the API refuses a missing runtime URL or a URL naming the migration role.
+
+The API does not create or alter tables during startup. For a new database, set unique secrets in `.env`, start PostgreSQL, provision roles, run migrations, then start the application:
+
+```bash
+cp .env.example .env
+# Replace all credential placeholders with unique URL-safe random values.
+chmod 600 .env
+docker compose up -d postgres
+./scripts/provision-db-roles.sh
+docker compose run --rm migrate
+docker compose up --build -d
+```
+
+For an existing database, create and validate a backup first:
+
+```bash
+./scripts/backup-db.sh
+```
+
+After verifying the live schema matches the `initial_schema_0001` baseline, mark that schema once without recreating tables, then apply the privilege migration:
+
+```bash
+docker compose run --rm migrate alembic stamp initial_schema_0001
+docker compose run --rm migrate alembic upgrade head
+```
+
+`stamp` records migration history; it does not create or change existing tables. Role provisioning transfers application table/sequence ownership to the non-superuser migration role and grants it schema creation rights. The runtime role receives only `SELECT`/`INSERT` on events, `SELECT`/`INSERT`/`UPDATE` on ingestion cursors, and sequence `USAGE`/`SELECT`. It receives no table `DELETE`, database ownership, role administration, or schema `CREATE`. New tables created by the migrator receive default `SELECT`/`INSERT`; additional rights, including `UPDATE` or `DELETE`, must be granted explicitly by a reviewed migration. Future sequences receive `USAGE`/`SELECT`.
+
+`scripts/backup-db.sh` writes a custom-format dump under ignored `data/backups/` with directory mode `0700` and file mode `0600`. It checks archive readability and decompresses the dump without executing SQL. Keep a copy in the customer's approved encrypted backup location. Restore only to a separately provisioned empty PostgreSQL instance with `pg_restore --no-owner --no-privileges`, then apply role provisioning and migrations and verify row counts before switching the pilot. Never use `--clean` against the existing pilot database.

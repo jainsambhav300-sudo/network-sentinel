@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.database import Base, build_engine, build_session_factory
+from app.database import build_engine, build_session_factory
 from app.ingestion import ingest_eve_file
 from app.models import SecurityEvent
 
@@ -82,17 +82,10 @@ def create_app(
     *,
     settings: Settings,
     session_factory: sessionmaker[Session],
-    engine: Engine | None = None,
-    initialize_schema: bool = True,
     start_ingestor: bool = True,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        if initialize_schema:
-            if engine is None:
-                raise RuntimeError("engine is required when initialize_schema is enabled")
-            Base.metadata.create_all(bind=engine)
-
         async def poll_eve_file() -> None:
             while True:
                 try:
@@ -260,11 +253,10 @@ def create_app(
     return app
 
 
-_default_settings = Settings.from_env()
-_default_engine = build_engine(_default_settings.database_url)
-_default_session_factory = build_session_factory(_default_engine)
-app = create_app(
-    settings=_default_settings,
-    session_factory=_default_session_factory,
-    engine=_default_engine,
-)
+def create_default_app() -> FastAPI:
+    settings = Settings.from_env()
+    engine = build_engine(settings.database_url)
+    return create_app(
+        settings=settings,
+        session_factory=build_session_factory(engine),
+    )

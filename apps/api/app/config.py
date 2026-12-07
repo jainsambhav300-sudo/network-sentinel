@@ -2,6 +2,24 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
+from sqlalchemy.engine import make_url
+
+RUNTIME_ROLE_NAME = "network_sentinel_runtime"
+MIGRATION_ROLE_NAME = "network_sentinel_migrator"
+
+
+def migration_database_url_from_env() -> str:
+    url = os.getenv("MIGRATION_DATABASE_URL")
+    if not url:
+        raise ValueError("MIGRATION_DATABASE_URL is required to run database migrations")
+    try:
+        parsed = make_url(url)
+    except Exception:
+        raise ValueError("MIGRATION_DATABASE_URL is invalid") from None
+    if parsed.username != MIGRATION_ROLE_NAME:
+        raise ValueError("MIGRATION_DATABASE_URL must use the migration database role")
+    return url
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -13,16 +31,33 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        database_url = os.getenv("DATABASE_URL")
+        if not database_url:
+            raise ValueError("DATABASE_URL is required for API runtime")
+        try:
+            parsed_database_url = make_url(database_url)
+        except Exception:
+            raise ValueError("DATABASE_URL is invalid") from None
+        if parsed_database_url.username != RUNTIME_ROLE_NAME:
+            raise ValueError("DATABASE_URL must use the runtime database role")
+
         tenant_id = os.getenv("DEMO_TENANT_ID", "local-demo").strip()
-        if not tenant_id or len(tenant_id) > 80 or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in tenant_id):
+        if not tenant_id or len(tenant_id) > 80 or any(
+            char
+            not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+            for char in tenant_id
+        ):
             raise ValueError("DEMO_TENANT_ID must be 1-80 safe identifier characters")
 
-        interval = float(os.getenv("EVE_INGEST_INTERVAL_SECONDS", "1"))
+        try:
+            interval = float(os.getenv("EVE_INGEST_INTERVAL_SECONDS", "1"))
+        except ValueError:
+            raise ValueError("EVE_INGEST_INTERVAL_SECONDS must be numeric") from None
         if interval < 0.2 or interval > 60:
             raise ValueError("EVE_INGEST_INTERVAL_SECONDS must be between 0.2 and 60")
 
         return cls(
-            database_url=os.getenv("DATABASE_URL", "sqlite:///./network_sentinel.db"),
+            database_url=database_url,
             tenant_id=tenant_id,
             eve_log_path=Path(os.getenv("EVE_LOG_PATH", "/var/log/suricata/eve.json")),
             ingest_interval=interval,

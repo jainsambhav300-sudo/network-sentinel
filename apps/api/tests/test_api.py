@@ -82,7 +82,6 @@ class DashboardApiTests(unittest.TestCase):
         self.app = create_app(
             settings=settings,
             session_factory=self.session_factory,
-            initialize_schema=False,
             start_ingestor=False,
         )
 
