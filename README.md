@@ -59,6 +59,19 @@ docker compose run --rm migrate
 docker compose up --build -d
 ```
 
+## Restricted Railway demo preparation
+
+The cloud demo uses a separate Railway environment and PostgreSQL database. Keep the local `.env`, database volume and administrator account separate. Deploy the web service publicly, keep the API and PostgreSQL services private, and set `API_URL` on the web service to the API's Railway private hostname. Set `APP_ENV=production` and `WEB_ORIGINS` to the exact HTTPS web origin; production rejects missing or non-HTTPS origins and uses a secure `__Host-ns_session` cookie.
+
+Run migrations as a one-off operation with `MIGRATION_DATABASE_URL`; never add that variable to the API service. After applying the sensor migration, provision a sensor with the migration identity:
+
+```bash
+MIGRATION_DATABASE_URL='postgresql+psycopg://network_sentinel_migrator:REDACTED@private-host:5432/network_sentinel' \
+  PYTHONPATH=apps/api apps/api/.venv/bin/python -m app.provision_sensor --sensor-id demo-sensor-1 --tenant-id demo
+```
+
+The command prints the generated sensor key once. Store it in the controlled replay sender and do not commit it. Send Suricata EVE JSON over HTTPS to `/api/ingest/sensors/<sensor-id>/events` using the `X-Sensor-Key` header. The endpoint accepts a single event or a batch of up to 500 events, rejects payloads over 1 MiB, validates timestamps and event types, scopes the tenant from the registered sensor, and treats repeated canonical events as duplicates. The current local Suricata Compose job remains an offline PCAP replay and is not a cloud network sensor.
+
 For an existing database, create and validate a backup first:
 
 ```bash

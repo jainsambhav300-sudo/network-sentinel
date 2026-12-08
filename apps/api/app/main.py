@@ -14,6 +14,7 @@ from app.config import Settings
 from app.database import build_engine, build_session_factory
 from app.ingestion import ingest_eve_file
 from app.models import SecurityEvent, UserAccount
+from app.sensor_ingestion import create_sensor_router
 
 
 logger = logging.getLogger("network_sentinel.api")
@@ -129,6 +130,7 @@ def create_app(
 
     auth_router, _, require_roles = create_auth_router(settings, get_session)
     app.include_router(auth_router, prefix="/api")
+    app.include_router(create_sensor_router(session_factory), prefix="/api")
 
     @app.get("/healthz")
     def healthz(session: Session = Depends(get_session)) -> dict[str, str]:

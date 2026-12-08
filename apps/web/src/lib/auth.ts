@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { apiBaseUrl } from "@/lib/api-base-url";
 
 export type AuthRole = "administrator" | "analyst" | "viewer";
 export type AuthUser = { id: number; username: string; role: AuthRole; is_active: boolean; created_at: string };
 export type ManagedUser = AuthUser;
 
-function apiBaseUrl() { return process.env.API_URL ?? "http://127.0.0.1:8000"; }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
   try {

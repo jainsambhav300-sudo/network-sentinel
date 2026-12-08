@@ -37,9 +37,11 @@ import urllib.error
 import urllib.request
 
 api_url, web_url, cookie_path = sys.argv[1:]
-username = input("Administrator username: ").strip()
-password = getpass.getpass("Administrator password: ")
-jar = http.cookiejar.LWPCookieJar(cookie_path)
+with open("/dev/tty", "r+", encoding="utf-8", buffering=1) as tty:
+    tty.write("Administrator username: ")
+    username = tty.readline().strip()
+    password = getpass.getpass("Administrator password: ", stream=tty)
+jar = http.cookiejar.MozillaCookieJar(cookie_path)
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 request = urllib.request.Request(
     api_url + "/api/auth/login",

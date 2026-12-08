@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { apiBaseUrl } from "@/lib/api-base-url";
 
 export type SuricataAlertMetadata = {
   gid?: number | null;
@@ -64,10 +65,6 @@ async function sessionHeaders(): Promise<HeadersInit> {
   const jar = await cookies();
   const cookie = jar.toString();
   return cookie ? { cookie } : {};
-}
-
-function apiBaseUrl() {
-  return process.env.API_URL ?? "http://127.0.0.1:8000";
 }
 
 export async function getDashboardData(): Promise<DashboardData | null> {

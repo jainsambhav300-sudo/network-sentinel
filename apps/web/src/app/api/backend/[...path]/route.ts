@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
+import { apiBaseUrl } from "@/lib/api-base-url";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
-function apiBaseUrl() { return process.env.API_URL ?? "http://127.0.0.1:8000"; }
 
 function allowedPath(segments: string[]): boolean {
   if (segments.length === 2 && segments[0] === "auth") return ["login", "logout", "me"].includes(segments[1]);
