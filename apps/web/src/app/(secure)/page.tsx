@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { SeverityBadge, StatusIndicator } from "@/components/ui";
 import { getDashboardData } from "@/lib/dashboard";
+
 function fmt(v: string | null) {
   if (!v) return "No events received";
   return (
@@ -12,6 +14,7 @@ function fmt(v: string | null) {
     }).format(new Date(v)) + " UTC"
   );
 }
+
 export default async function Home() {
   await connection();
   const d = await getDashboardData();
@@ -38,6 +41,14 @@ export default async function Home() {
     ["Medium", "medium", "amber"],
     ["Low", "low", "blue"],
   ] as const;
+  const sourceConnected = d?.source_state === "connected";
+  const postureLabel = !d
+    ? "Telemetry unavailable"
+    : sourceConnected
+      ? "Telemetry flowing"
+      : "Awaiting telemetry";
+  const postureTone = !d ? "danger" : sourceConnected ? "success" : "warning";
+
   return (
     <AppShell
       activePath="/"
@@ -45,9 +56,36 @@ export default async function Home() {
       description="Live view of stored network telemetry and Suricata detections."
       dashboard={d}
     >
+      <div className="overview-posture" aria-label="Security posture summary">
+        <div className="posture-intro">
+          <p className="eyebrow">SECURITY POSTURE</p>
+          <h2>{postureLabel}</h2>
+          <p>
+            {d
+              ? sourceConnected
+                ? "The tenant event store is receiving Suricata EVE JSON telemetry."
+                : "No recent EVE source activity is reported by the API."
+              : "The dashboard could not retrieve the tenant event store."}
+          </p>
+        </div>
+        <div className="posture-item">
+          <span>Source</span>
+          <StatusIndicator
+            label={d ? (sourceConnected ? "Connected" : "Waiting") : "Unavailable"}
+            tone={postureTone}
+          />
+        </div>
+        <div className="posture-item">
+          <span>Critical / high</span>
+          <strong>{d ? `${d.critical_count} / ${d.severity_counts.high}` : "—"}</strong>
+        </div>
+        <div className="posture-item">
+          <span>Last event</span>
+          <strong>{fmt(d?.last_event_at ?? null)}</strong>
+        </div>
+      </div>
       <p className="summary">
-        Metrics from tenant event store · Last event:{" "}
-        <b>{fmt(d?.last_event_at ?? null)}</b>
+        Metrics from tenant event store · Last event: <b>{fmt(d?.last_event_at ?? null)}</b>
       </p>
       <div className="metrics">
         {cards.map(([label, value, note]) => (
@@ -67,48 +105,29 @@ export default async function Home() {
               <span
                 key={x.hour}
                 title={`${x.hour}: ${x.count} events`}
-                style={{
-                  height: x.count
-                    ? `${Math.max(4, (x.count / max) * 100)}%`
-                    : "0%",
-                }}
+                style={{ height: x.count ? `${Math.max(4, (x.count / max) * 100)}%` : "0%" }}
               />
             ))}
             {(!d || d.event_activity.every((x) => x.count === 0)) && (
-              <em>
-                {d ? "No events in this period" : "Event data unavailable"}
-              </em>
+              <em>{d ? "No events in this period" : "Event data unavailable"}</em>
             )}
           </div>
           <div className="axis">
-            <span>24 hours ago</span>
-            <span>UTC</span>
-            <span>Now</span>
+            <span>24 hours ago</span><span>UTC</span><span>Now</span>
           </div>
         </section>
         <section className="panel">
           <div className="panel-title">
-            <div>
-              <h2>Alert severity</h2>
-              <p>Stored Suricata alerts</p>
-            </div>
+            <div><h2>Alert severity</h2><p>Stored Suricata alerts</p></div>
             <Link href="/alerts">View alerts →</Link>
           </div>
           {sev.map(([label, key, color]) => {
-            const n = d?.severity_counts[key] ?? 0,
-              total = d?.alert_count ?? 0;
+            const n = d?.severity_counts[key] ?? 0;
+            const total = d?.alert_count ?? 0;
             return (
               <div className="severity-row" key={key}>
-                <div>
-                  {label}
-                  <b>{d ? n : "—"}</b>
-                </div>
-                <div className="track">
-                  <i
-                    className={color}
-                    style={{ width: total ? `${(n / total) * 100}%` : "0%" }}
-                  />
-                </div>
+                <div><span>{label}</span><b>{d ? n : "—"}</b></div>
+                <div className="track"><i className={color} style={{ width: total ? `${(n / total) * 100}%` : "0%" }} /></div>
               </div>
             );
           })}
@@ -116,38 +135,23 @@ export default async function Home() {
       </div>
       <section className="panel recent">
         <div className="panel-title">
-          <div>
-            <h2>Recent security alerts</h2>
-            <p>Latest alert records received from Suricata</p>
-          </div>
+          <div><h2>Recent security alerts</h2><p>Latest alert records received from Suricata</p></div>
           <Link href="/alerts">All alerts →</Link>
         </div>
         {d?.alerts.length ? (
           <div>
             {d.alerts.slice(0, 5).map((a) => (
               <Link className="alert-row" href={`/alerts/${a.id}`} key={a.id}>
-                <span className={`sev ${a.severity_label ?? "unknown"}`}>
-                  {a.severity_label ?? "Unrated"}
-                </span>
+                <SeverityBadge severity={a.severity_label} />
                 {a.is_demo && <span className="demo-badge">DEMO</span>}
-                <strong>
-                  {a.signature ?? "Suricata alert"}
-                  <small>
-                    {a.src_ip ?? "—"} → {a.dest_ip ?? "—"}
-                  </small>
-                </strong>
+                <strong>{a.signature ?? "Suricata alert"}<small>{a.src_ip ?? "—"} → {a.dest_ip ?? "—"}</small></strong>
                 <time>{fmt(a.timestamp)}</time>→
               </Link>
             ))}
           </div>
-        ) : (
-          <p className="empty">No alert events ingested yet.</p>
-        )}
+        ) : <p className="empty">No alert events ingested yet.</p>}
       </section>
-      <p className="overview-links">
-        <span>Suricata EVE JSON · tenant scoped</span>
-        <Link href="/events">Explore events →</Link>
-      </p>
+      <p className="overview-links"><span>Suricata EVE JSON · tenant scoped</span><Link href="/events">Explore events →</Link></p>
     </AppShell>
   );
 }
