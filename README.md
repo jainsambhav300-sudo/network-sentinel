@@ -43,6 +43,8 @@ The demo uses a fixed tenant ID from `DEMO_TENANT_ID`, scopes all event queries 
 
 See [Project Status](docs/PROJECT_STATUS.md).
 
+For a repeatable customer or investor walkthrough, use the [Demo Guidebook](docs/DEMO_GUIDEBOOK.md). For a controlled pilot deployment, use the [Production Runbook](docs/PRODUCTION_RUNBOOK.md).
+
 ## Database credentials and migrations
 
 The API uses `DATABASE_URL` with the `network_sentinel_runtime` role. The separate `MIGRATION_DATABASE_URL` is used only by the one-off migration container; it is never included in the API service environment. The PostgreSQL bootstrap administrator credential is used only by the database service and one-time role provisioning. Keep all three values in the ignored, owner-readable `.env` file or a deployment secret manager. Compose has no credential defaults and the API refuses a missing runtime URL or a URL naming the migration role.
