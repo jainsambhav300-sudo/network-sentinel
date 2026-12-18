@@ -27,7 +27,9 @@ for attempt in $(seq 1 60); do
     -U "${POSTGRES_USER:-sentinel}" \
     -d "${POSTGRES_DB:-network_sentinel}" >/dev/null 2>&1 \
     && curl --fail --silent --max-time 2 \
-      "http://127.0.0.1:${API_PORT:-8000}/healthz" >/dev/null; then
+      "http://127.0.0.1:${API_PORT:-8000}/healthz" >/dev/null \
+    && curl --fail --silent --max-time 3 \
+      "http://127.0.0.1:${WEB_PORT:-3000}/login" >/dev/null; then
     ready=1
     break
   fi
@@ -35,7 +37,7 @@ for attempt in $(seq 1 60); do
 done
 
 if [[ "$ready" -ne 1 ]]; then
-  echo "PostgreSQL or FastAPI did not become healthy within 60 seconds." >&2
+  echo "PostgreSQL, FastAPI, or the dashboard did not become ready." >&2
   docker compose ps
   exit 1
 fi
