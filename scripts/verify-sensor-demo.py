@@ -34,6 +34,9 @@ def main() -> int:
     bad_status, _ = post(url, event, "invalid-ci-key")
     if bad_status != 401:
         raise SystemExit("FAIL: proxy did not reject invalid sensor credentials")
+    large_status, _ = post(url, {**event, "padding": "x" * 1_048_576}, fields["sensor_key"])
+    if large_status != 413:
+        raise SystemExit("FAIL: sensor gateway did not enforce its payload size limit")
     first_status, first = post(url, event, fields["sensor_key"])
     if first_status != 200 or first.get("accepted") != 1 or first.get("duplicates") != 0:
         raise SystemExit("FAIL: proxy did not accept one synthetic sensor event")

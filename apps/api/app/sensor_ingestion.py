@@ -66,13 +66,15 @@ def create_sensor_router(
         content_length = request.headers.get("content-length")
         if content_length and content_length.isdigit() and int(content_length) > MAX_SENSOR_PAYLOAD_BYTES:
             raise HTTPException(status_code=413, detail="sensor payload is too large")
-        body = await request.body()
-        if len(body) > MAX_SENSOR_PAYLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="sensor payload is too large")
-
         sensor_key = request.headers.get("x-sensor-key")
         if not sensor_key:
             raise HTTPException(status_code=401, detail="sensor authentication required")
+
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_SENSOR_PAYLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="sensor payload is too large")
+            body.extend(chunk)
 
         with session_factory() as session:
             sensor = session.get(Sensor, sensor_id)
