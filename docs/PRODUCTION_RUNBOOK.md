@@ -29,7 +29,7 @@ MIGRATION_DATABASE_URL=postgresql+psycopg://network_sentinel_migrator:...@postgr
 DEMO_TENANT_ID=your-tenant-id
 ```
 
-Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_URL` to the running API service.
+Plain provider `postgresql://` or `postgres://` PostgreSQL URLs are also accepted and normalized to psycopg 3. Use the direct endpoint for migrations and retain the provider’s TLS settings. Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_URL` to the running API service.
 
 ## First deployment sequence
 
@@ -37,16 +37,17 @@ Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_
 2. Create a backup and verify its readability before any schema change.
 3. Provision runtime and migration roles.
 4. Run Alembic migrations as a one-off job.
-5. Provision the first administrator interactively.
-6. Start the API and web services.
-7. Configure HTTPS and the exact `WEB_ORIGINS` value.
-8. Run the authenticated smoke workflow.
-9. Provision a sensor and store its one-time key in the sensor secret store.
-10. Send one controlled EVE event and confirm dashboard visibility.
+5. Run `python -m app.dbcheck` from the API image with the runtime environment. This read-only check verifies the actual role, schema and table privileges without reading telemetry or showing the connection URL. Resolve failures before startup.
+6. Provision the first administrator interactively.
+7. Start the API and web services.
+8. Configure HTTPS and the exact `WEB_ORIGINS` value.
+9. Run the authenticated smoke workflow.
+10. Provision a sensor and store its one-time key in the sensor secret store.
+11. Send one controlled EVE event and confirm dashboard visibility.
 
 ## Health checks
 
-The API health endpoint is:
+The API readiness endpoint succeeds only if all required application tables and columns can be queried by the runtime role. A reachable but empty or partially migrated database produces HTTP 503. The endpoint is:
 
 ```text
 /healthz

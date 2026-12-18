@@ -1,3 +1,4 @@
+import argparse
 import getpass
 import hmac
 import sys
@@ -11,7 +12,13 @@ from app.database import build_engine, build_session_factory
 from app.models import UserAccount
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Provision the first administrator.")
+    parser.add_argument("--stdin", action="store_true",
+                        help="Read username, password and confirmation from non-interactive stdin.")
+    args = parser.parse_args(argv)
+    if args.stdin and sys.stdin.isatty():
+        parser.error("--stdin requires a non-interactive input stream")
     settings = Settings.from_env()
     engine = build_engine(settings.database_url)
     sessions = build_session_factory(engine)
@@ -30,15 +37,19 @@ def main() -> int:
             return 1
 
         try:
-            username = _normalized_username(input("Initial administrator username: "))
+            username = _normalized_username(sys.stdin.readline() if args.stdin else input("Initial administrator username: "))
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1
 
-        password = getpass.getpass("Initial administrator password (minimum 12 characters): ")
-        confirmation = getpass.getpass("Confirm password: ")
-        if len(password) < PASSWORD_MIN_LENGTH:
-            print("Password does not meet the minimum length.", file=sys.stderr)
+        if args.stdin:
+            password = sys.stdin.readline(1026).rstrip("\r\n")
+            confirmation = sys.stdin.readline(1026).rstrip("\r\n")
+        else:
+            password = getpass.getpass("Initial administrator password (minimum 12 characters): ")
+            confirmation = getpass.getpass("Confirm password: ")
+        if not PASSWORD_MIN_LENGTH <= len(password) <= 1024:
+            print("Password must be between 12 and 1024 characters.", file=sys.stderr)
             return 1
         if not hmac.compare_digest(password, confirmation):
             print("Password confirmation did not match.", file=sys.stderr)

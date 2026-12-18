@@ -32,15 +32,29 @@ import getpass
 import http.cookiejar
 import json
 import os
+import stat
 import sys
 import urllib.error
 import urllib.request
 
 api_url, web_url, cookie_path = sys.argv[1:]
-with open("/dev/tty", "r+", encoding="utf-8", buffering=1) as tty:
-    tty.write("Administrator username: ")
-    username = tty.readline().strip()
-    password = getpass.getpass("Administrator password: ", stream=tty)
+credentials_path = os.environ.get("NS_VERIFY_CREDENTIALS_FILE")
+if credentials_path:
+    # CI may supply an ephemeral, owner-only file. Refuse symlinks and
+    # group/world-readable credentials, and never print the contents.
+    fd = os.open(credentials_path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r", encoding="utf-8") as credentials:
+        metadata = os.fstat(credentials.fileno())
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid()
+                or metadata.st_mode & 0o077):
+            raise SystemExit("Verification credentials must be an owner-only regular file.")
+        username = credentials.readline().strip()
+        password = credentials.readline().rstrip("\r\n")
+else:
+    with open("/dev/tty", "r+", encoding="utf-8", buffering=1) as tty:
+        tty.write("Administrator username: ")
+        username = tty.readline().strip()
+        password = getpass.getpass("Administrator password: ", stream=tty)
 jar = http.cookiejar.MozillaCookieJar(cookie_path)
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 request = urllib.request.Request(
@@ -81,15 +95,17 @@ db_events="$(docker compose exec -T postgres psql \
 echo "PASS: PostgreSQL contains $db_events persisted event rows"
 
 page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
-[[ "$page" == *"API CONNECTED"* ]]
-[[ "$page" == *"Events processed"* ]]
-[[ "$page" == *"NETWORK-SENTINEL TEST TCP connection to port 8080"* ]]
-[[ "$page" == *"DEMO"* ]]
+for expected in "API connected" "Events processed" "NETWORK-SENTINEL TEST TCP connection to port 8080" "DEMO"; do
+  [[ "$page" == *"$expected"* ]] || {
+    echo "FAIL: overview missing expected rendered marker: $expected" >&2
+    exit 1
+  }
+done
 echo "PASS: overview renders live metrics and marks controlled demo telemetry"
 
 for route in alerts events assets sensors investigations; do
   page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/$route")"
-  [[ "$page" == *"API CONNECTED"* ]] || {
+  [[ "$page" == *"API connected"* ]] || {
     echo "FAIL: $route page did not render with backend connectivity" >&2
     exit 1
   }

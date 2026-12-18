@@ -1,0 +1,69 @@
+name: Demo validation
+
+on:
+  pull_request:
+    branches: [main, feature/production-grade-ui]
+  push:
+    branches: [feature/demo-release-hardening]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-and-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: python -m pip install -r apps/api/requirements-dev.txt
+      - run: python -m unittest discover -s tests -v
+        working-directory: apps/api
+      - run: for script in scripts/*.sh; do bash -n "$script"; done
+  compose-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare empty disposable database and ephemeral account
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/init-demo-env.py
+          umask 077
+          export CREDENTIALS_FILE="$RUNNER_TEMP/network-sentinel-demo-credentials"
+          python3 - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          password = secrets.token_urlsafe(32)
+          Path(os.environ["CREDENTIALS_FILE"]).write_text(f"ci-demo-admin\n{password}\n{password}\n")
+          PY
+          mkdir -p data/demo-suricata data/demo-runs
+          docker compose up -d --wait postgres
+          ./scripts/provision-db-roles.sh
+          docker compose run --rm --no-deps --build migrate
+          docker compose run --rm --no-deps --build -T api python -m app.provision_admin --stdin < "$CREDENTIALS_FILE"
+      - name: Validate runtime database privilege boundary
+        run: docker compose run --rm --no-deps -T api python -m app.dbcheck
+      - name: Build, replay and verify the authenticated demo
+        env:
+          NS_VERIFY_CREDENTIALS_FILE: ${{ runner.temp }}/network-sentinel-demo-credentials
+        run: ./scripts/run-demo.sh
+      - name: Verify sensor gateway and tenant-scoped persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose run --rm --no-deps -T migrate python -m app.provision_sensor --sensor-id ci-demo-sensor --tenant-id local-demo |
+            python3 scripts/verify-sensor-demo.py
+          count="$(docker compose exec -T postgres psql -U sentinel -d network_sentinel -Atc "SELECT count(*) FROM security_events WHERE tenant_id='local-demo' AND alert_signature='NETWORK-SENTINEL synthetic sensor smoke'")"
+          test "$count" = 1
+          echo "PASS: exactly one sensor gateway event is persisted under the registered tenant"
+      - name: Cleanup runner-local resources
+        if: always()
+        run: |
+          docker compose down --remove-orphans || true
+          rm -f "$RUNNER_TEMP/network-sentinel-demo-credentials" .env

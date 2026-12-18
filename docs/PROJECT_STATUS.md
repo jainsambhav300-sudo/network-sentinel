@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Local MVP stabilisation and pilot-readiness review.
+**Local demo acceptance passed** on the release-hardening branch. Restricted cloud deployment is prepared but not deployed.
 
 ## Implemented and verified
 
@@ -19,6 +19,8 @@ Local MVP stabilisation and pilot-readiness review.
 - Runtime/migration database credential separation and documented backup workflow.
 - Sensor-authenticated ingestion endpoint for controlled external replay.
 - Backend regression suite, frontend lint/typecheck and Node 22 production Docker build.
+- GitHub Actions acceptance passed at code commit `c964d8484dc8e7a5a335ff474fa77d4910f3f9ad`: 53 backend tests and 6 setup tests, frontend production Docker build, fresh PostgreSQL initialization and migrations, runtime database privilege preflight, signed-out API denial, authenticated overview and all section/detail routes, controlled Suricata replay and persisted events, authenticated sensor-gateway authorization, request size limit, idempotent duplicate delivery and tenant-scoped persistence. See [passing CI run](https://github.com/jainsambhav300-sudo/network-sentinel/actions/runs/50372623743).
+- Fresh-install bootstrap creates separate random database credentials without overwriting an existing database; schema-aware readiness fails an empty or partially migrated database.
 
 ## Known pilot limitations
 
@@ -31,7 +33,7 @@ Local MVP stabilisation and pilot-readiness review.
 
 ## Recommended next milestone
 
-Create a repeatable CI pipeline that runs Python dependency auditing, container image scanning, authenticated browser tests at the target viewports and the existing API/frontend regression suites. After that, prepare the separate Railway demo environment without modifying the local database or Compose volumes.
+For the local demo, follow [DEMO_GUIDEBOOK.md](DEMO_GUIDEBOOK.md). A restricted Render/Neon demo is prepared in [RENDER_NEON_DEMO.md](RENDER_NEON_DEMO.md) but requires provider setup and live acceptance before sharing. No customer production deployment is certified. Dependency/image security scans, restore drill, shared throttling and browser viewport tests remain pilot gates.
 
 ## Operating principles
 

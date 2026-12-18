@@ -129,6 +129,25 @@ class SensorIngestionApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 413)
 
+    def test_chunked_payload_is_rejected_without_draining_entire_stream(self):
+        async def chunks():
+            yield b"x" * 600_000
+            yield b"x" * 600_000
+            self.fail("over-limit stream was read beyond the size ceiling")
+
+        async def send():
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app),
+                base_url="http://test",
+            ) as client:
+                return await client.post(
+                    "/api/ingest/sensors/sensor-a/events",
+                    content=chunks(),
+                    headers={"x-sensor-key": self.sensor_key},
+                )
+
+        self.assertEqual(asyncio.run(send()).status_code, 413)
+
     def test_duplicate_delivery_is_idempotent(self):
         first = self.request(self.event(), sensor_key=self.sensor_key)
         second = self.request(self.event(), sensor_key=self.sensor_key)
