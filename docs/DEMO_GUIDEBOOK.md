@@ -6,7 +6,7 @@ This guide is for a customer, investor or pilot demonstration of the local Netwo
 
 Network Sentinel replays a controlled Suricata PCAP, ingests the resulting EVE JSON into FastAPI, persists tenant-scoped events in PostgreSQL and renders the results in the authenticated Next.js dashboard.
 
-The generated detection uses SID `1000001` and is deliberately labelled **CONTROLLED DEMO** in the UI. It is demonstration traffic, not a customer incident.
+The generated detection uses SID `1000001` and is deliberately labelled **DEMO** in the UI. It is demonstration traffic, not a customer incident.
 
 ## Demo prerequisites
 
@@ -34,7 +34,7 @@ This creates a private local configuration with three unique random database pas
 
 If bootstrapping is interrupted, inspect the failing stage before resuming. Never remove an existing database volume to retry. If roles were created but the database is still empty, continue from `docker compose run --rm --no-deps --build migrate`, then provision the first administrator and run the demo. If application tables exist, follow the production runbook and back up before schema changes.
 
-The script builds/starts the stack, waits for PostgreSQL and FastAPI, runs the controlled Suricata replay and executes authenticated smoke checks.
+The script builds/starts the stack, waits for PostgreSQL, FastAPI and the web application, runs the controlled Suricata replay and executes authenticated smoke checks.
 
 Open:
 
@@ -46,7 +46,7 @@ The API and database are loopback/private-only in the local demo.
 ## Five-minute presenter flow
 
 1. **Security Overview** — point out the live event count, alert count, severity distribution, activity timeline and EVE source status.
-2. **Security Alerts** — search for `NETWORK-SENTINEL`, show the `CONTROLLED DEMO` label and open one alert.
+2. **Security Alerts** — search for `NETWORK-SENTINEL`, show the `DEMO` label and open one alert.
 3. **Alert detail** — show signature, severity, source/destination, protocol, timestamp and expandable raw EVE JSON.
 4. **Event Explorer** — filter `alert` and `flow`, then open an event detail page.
 5. **Network Assets** — explain that asset discovery is intentionally not fabricated and is planned for the sensor/visibility phase.
