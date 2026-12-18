@@ -95,15 +95,17 @@ db_events="$(docker compose exec -T postgres psql \
 echo "PASS: PostgreSQL contains $db_events persisted event rows"
 
 page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/")"
-[[ "$page" == *"API CONNECTED"* ]]
-[[ "$page" == *"Events processed"* ]]
-[[ "$page" == *"NETWORK-SENTINEL TEST TCP connection to port 8080"* ]]
-[[ "$page" == *"DEMO"* ]]
+for expected in "API connected" "Events processed" "NETWORK-SENTINEL TEST TCP connection to port 8080" "DEMO"; do
+  [[ "$page" == *"$expected"* ]] || {
+    echo "FAIL: overview missing expected rendered marker: $expected" >&2
+    exit 1
+  }
+done
 echo "PASS: overview renders live metrics and marks controlled demo telemetry"
 
 for route in alerts events assets sensors investigations; do
   page="$(curl --cookie "$COOKIE_JAR" --fail --silent --show-error --max-time 10 "$DASHBOARD_URL/$route")"
-  [[ "$page" == *"API CONNECTED"* ]] || {
+  [[ "$page" == *"API connected"* ]] || {
     echo "FAIL: $route page did not render with backend connectivity" >&2
     exit 1
   }
