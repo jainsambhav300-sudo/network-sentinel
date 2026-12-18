@@ -32,15 +32,29 @@ import getpass
 import http.cookiejar
 import json
 import os
+import stat
 import sys
 import urllib.error
 import urllib.request
 
 api_url, web_url, cookie_path = sys.argv[1:]
-with open("/dev/tty", "r+", encoding="utf-8", buffering=1) as tty:
-    tty.write("Administrator username: ")
-    username = tty.readline().strip()
-    password = getpass.getpass("Administrator password: ", stream=tty)
+credentials_path = os.environ.get("NS_VERIFY_CREDENTIALS_FILE")
+if credentials_path:
+    # CI may supply an ephemeral, owner-only file. Refuse symlinks and
+    # group/world-readable credentials, and never print the contents.
+    fd = os.open(credentials_path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r", encoding="utf-8") as credentials:
+        metadata = os.fstat(credentials.fileno())
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid()
+                or metadata.st_mode & 0o077):
+            raise SystemExit("Verification credentials must be an owner-only regular file.")
+        username = credentials.readline().strip()
+        password = credentials.readline().rstrip("\r\n")
+else:
+    with open("/dev/tty", "r+", encoding="utf-8", buffering=1) as tty:
+        tty.write("Administrator username: ")
+        username = tty.readline().strip()
+        password = getpass.getpass("Administrator password: ", stream=tty)
 jar = http.cookiejar.MozillaCookieJar(cookie_path)
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 request = urllib.request.Request(

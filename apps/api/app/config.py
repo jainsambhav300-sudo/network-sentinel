@@ -9,10 +9,20 @@ RUNTIME_ROLE_NAME = "network_sentinel_runtime"
 MIGRATION_ROLE_NAME = "network_sentinel_migrator"
 
 
+def _normalize_database_url(url: str, variable: str) -> str:
+    # Managed PostgreSQL providers commonly supply a plain or legacy URI.
+    # Preserve the encoded password and all TLS/query options exactly.
+    scheme, separator, remainder = url.partition("://")
+    if not separator or scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
+        raise ValueError(f"{variable} must be a PostgreSQL connection URL")
+    return f"postgresql+psycopg://{remainder}"
+
+
 def migration_database_url_from_env() -> str:
     url = os.getenv("MIGRATION_DATABASE_URL")
     if not url:
         raise ValueError("MIGRATION_DATABASE_URL is required to run database migrations")
+    url = _normalize_database_url(url, "MIGRATION_DATABASE_URL")
     try:
         parsed = make_url(url)
     except Exception:
@@ -44,6 +54,7 @@ class Settings:
         database_url = os.getenv("DATABASE_URL")
         if not database_url:
             raise ValueError("DATABASE_URL is required for API runtime")
+        database_url = _normalize_database_url(database_url, "DATABASE_URL")
         try:
             parsed_database_url = make_url(database_url)
         except Exception:

@@ -13,19 +13,26 @@ The generated detection uses SID `1000001` and is deliberately labelled **CONTRO
 - Ubuntu/WSL2 or a Linux host
 - Docker Engine and Docker Compose
 - Repository checkout
-- A provisioned administrator account
-- `.env` created from `.env.example` with unique local credentials
+- Python 3 and curl
+- For a previously initialized database: a provisioned administrator and private `.env`
 
 Never share `.env`, passwords, session cookies, database dumps or sensor keys with attendees.
 
 ## Start the demo
 
-From the repository root:
+For a new checkout with an empty local database, from the repository root:
 
 ```bash
-if [ ! -f .env ]; then cp .env.example .env; chmod 600 .env; fi
+./scripts/bootstrap-local-demo.sh
+```
+
+This creates a private local configuration with three unique random database passwords, initializes PostgreSQL roles, applies the schema, prompts for an administrator, and runs the demo. It refuses to change an already provisioned database. For an existing initialized demo, use:
+
+```bash
 ./scripts/run-demo.sh
 ```
+
+If bootstrapping is interrupted, inspect the failing stage before resuming. Never remove an existing database volume to retry. If roles were created but the database is still empty, continue from `docker compose run --rm --no-deps --build migrate`, then provision the first administrator and run the demo. If application tables exist, follow the production runbook and back up before schema changes.
 
 The script builds/starts the stack, waits for PostgreSQL and FastAPI, runs the controlled Suricata replay and executes authenticated smoke checks.
 

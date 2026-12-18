@@ -9,12 +9,14 @@ Requirements: WSL2 Ubuntu, Docker Desktop with WSL integration, Docker Compose, 
 From the repository root in Ubuntu:
 
 ```bash
-# Optional: create local overrides only if no .env already exists.
-if [ ! -f .env ]; then cp .env.example .env; fi
-./scripts/run-demo.sh
+# First run with a fresh local database:
+./scripts/bootstrap-local-demo.sh
+
+# Subsequent runs with initialized database:
+# ./scripts/run-demo.sh
 ```
 
-The demo binds only to loopback. Before the first run, apply the database migrations and provision the initial administrator as described below. Open http://localhost:3000 and sign in with that account. Only the health endpoint is public; telemetry APIs require an authenticated session.
+The demo binds only to loopback. For a fresh empty checkout, run `./scripts/bootstrap-local-demo.sh` once; it creates private configuration, provisions database roles, migrates the schema and prompts for an administrator. Existing installations use the run command. Open http://localhost:3000 and sign in with that account. Only the health endpoint is public; telemetry APIs require an authenticated session.
 
 
 - Dashboard: http://localhost:3000
@@ -47,7 +49,7 @@ For a repeatable customer or investor walkthrough, use the [Demo Guidebook](docs
 
 ## Database credentials and migrations
 
-The API uses `DATABASE_URL` with the `network_sentinel_runtime` role. The separate `MIGRATION_DATABASE_URL` is used only by the one-off migration container; it is never included in the API service environment. The PostgreSQL bootstrap administrator credential is used only by the database service and one-time role provisioning. Keep all three values in the ignored, owner-readable `.env` file or a deployment secret manager. Compose has no credential defaults and the API refuses a missing runtime URL or a URL naming the migration role.
+The API uses `DATABASE_URL` with the `network_sentinel_runtime` role. Standard `postgresql://` and legacy `postgres://` provider URLs are normalized to the installed psycopg 3 driver; preserve the provider TLS query options. The separate `MIGRATION_DATABASE_URL` is used only by the one-off migration container; it is never included in the API service environment. The PostgreSQL bootstrap administrator credential is used only by the database service and one-time role provisioning. Keep all three values in the ignored, owner-readable `.env` file or a deployment secret manager. Compose has no credential defaults and the API refuses a missing runtime URL or a URL naming the migration role.
 
 The API does not create or alter tables during startup. For a new database, set unique secrets in `.env`, start PostgreSQL, provision roles, run migrations, then start the application:
 

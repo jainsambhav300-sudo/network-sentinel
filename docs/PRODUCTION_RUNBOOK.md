@@ -29,7 +29,7 @@ MIGRATION_DATABASE_URL=postgresql+psycopg://network_sentinel_migrator:...@postgr
 DEMO_TENANT_ID=your-tenant-id
 ```
 
-Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_URL` to the running API service.
+Plain provider `postgresql://` or `postgres://` PostgreSQL URLs are also accepted and normalized to psycopg 3. Use the direct endpoint for migrations and retain the provider’s TLS settings. Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_URL` to the running API service.
 
 ## First deployment sequence
 
@@ -46,7 +46,7 @@ Use separate runtime and migration credentials. Do not pass `MIGRATION_DATABASE_
 
 ## Health checks
 
-The API health endpoint is:
+The API readiness endpoint succeeds only if all required application tables and columns can be queried by the runtime role. A reachable but empty or partially migrated database produces HTTP 503. The endpoint is:
 
 ```text
 /healthz

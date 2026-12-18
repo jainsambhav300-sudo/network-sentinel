@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth import create_auth_router
 from app.config import Settings
-from app.database import build_engine, build_session_factory
+from app.database import Base, build_engine, build_session_factory
 from app.ingestion import ingest_eve_file
 from app.models import SecurityEvent, UserAccount
 from app.sensor_ingestion import create_sensor_router
@@ -135,9 +135,12 @@ def create_app(
     @app.get("/healthz")
     def healthz(session: Session = Depends(get_session)) -> dict[str, str]:
         try:
-            session.execute(text("select 1"))
+            # A reachable but unmigrated database is not a working application.
+            # LIMIT 0 validates table/column access without reading telemetry.
+            for table in Base.metadata.sorted_tables:
+                session.execute(select(table).limit(0))
         except Exception as exc:
-            raise HTTPException(status_code=503, detail="database unavailable") from exc
+            raise HTTPException(status_code=503, detail="database not ready") from exc
         return {"status": "ok"}
 
     @app.get("/api/dashboard")
