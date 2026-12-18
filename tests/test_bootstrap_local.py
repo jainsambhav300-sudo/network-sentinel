@@ -29,6 +29,10 @@ case "$*" in
 esac
 """)
         docker.chmod(0o700)
+        for name in ("provision-db-roles.sh", "run-demo.sh"):
+            script = scripts / name
+            script.write_text("#!/usr/bin/env bash\nexit 0\n")
+            script.chmod(0o700)
         self.log = self.root / "calls"
         self.config = self.root / "compose.json"
         self.env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
@@ -52,6 +56,13 @@ esac
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("Compose-local", process.stderr)
         self.assertNotIn("up -d", self.log.read_text())
+
+    def test_fresh_bootstrap_precreates_mount_directories_before_api(self):
+        self.env["TEST_COUNT"] = "0"
+        process = self.run_bootstrap()
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue((self.root / "data/demo-suricata").is_dir())
+        self.assertTrue((self.root / "data/demo-runs").is_dir())
 
     def test_existing_roles_or_tables_not_reprovisioned(self):
         process = self.run_bootstrap()

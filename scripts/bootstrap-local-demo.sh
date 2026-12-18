@@ -39,6 +39,9 @@ if [[ "$role_count" != "0" || "$table_count" != "0" ]]; then
   exit 1
 fi
 
+# Compose creates missing bind-mount paths as root. Pre-create the local
+# directories as the invoking user before the one-off API container runs.
+mkdir -p data/demo-suricata data/demo-runs
 ./scripts/provision-db-roles.sh
 docker compose run --rm --no-deps --build migrate
 docker compose run --rm --no-deps --build -it api python -m app.provision_admin

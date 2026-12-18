@@ -42,6 +42,7 @@ jobs:
           password = secrets.token_urlsafe(32)
           Path(os.environ["CREDENTIALS_FILE"]).write_text(f"ci-demo-admin\n{password}\n{password}\n")
           PY
+          mkdir -p data/demo-suricata data/demo-runs
           docker compose up -d --wait postgres
           ./scripts/provision-db-roles.sh
           docker compose run --rm --no-deps --build migrate
