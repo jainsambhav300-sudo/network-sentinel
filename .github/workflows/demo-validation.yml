@@ -47,10 +47,21 @@ jobs:
           ./scripts/provision-db-roles.sh
           docker compose run --rm --no-deps --build migrate
           docker compose run --rm --no-deps --build -T api python -m app.provision_admin --stdin < "$CREDENTIALS_FILE"
+      - name: Validate runtime database privilege boundary
+        run: docker compose run --rm --no-deps -T api python -m app.dbcheck
       - name: Build, replay and verify the authenticated demo
         env:
           NS_VERIFY_CREDENTIALS_FILE: ${{ runner.temp }}/network-sentinel-demo-credentials
         run: ./scripts/run-demo.sh
+      - name: Verify sensor gateway and tenant-scoped persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose run --rm --no-deps -T migrate python -m app.provision_sensor --sensor-id ci-demo-sensor --tenant-id local-demo |
+            python3 scripts/verify-sensor-demo.py
+          count="$(docker compose exec -T postgres psql -U sentinel -d network_sentinel -Atc "SELECT count(*) FROM security_events WHERE tenant_id='local-demo' AND alert_signature='NETWORK-SENTINEL synthetic sensor smoke'")"
+          test "$count" = 1
+          echo "PASS: exactly one sensor gateway event is persisted under the registered tenant"
       - name: Cleanup runner-local resources
         if: always()
         run: |

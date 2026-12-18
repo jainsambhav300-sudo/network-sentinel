@@ -37,12 +37,13 @@ Plain provider `postgresql://` or `postgres://` PostgreSQL URLs are also accepte
 2. Create a backup and verify its readability before any schema change.
 3. Provision runtime and migration roles.
 4. Run Alembic migrations as a one-off job.
-5. Provision the first administrator interactively.
-6. Start the API and web services.
-7. Configure HTTPS and the exact `WEB_ORIGINS` value.
-8. Run the authenticated smoke workflow.
-9. Provision a sensor and store its one-time key in the sensor secret store.
-10. Send one controlled EVE event and confirm dashboard visibility.
+5. Run `python -m app.dbcheck` from the API image with the runtime environment. This read-only check verifies the actual role, schema and table privileges without reading telemetry or showing the connection URL. Resolve failures before startup.
+6. Provision the first administrator interactively.
+7. Start the API and web services.
+8. Configure HTTPS and the exact `WEB_ORIGINS` value.
+9. Run the authenticated smoke workflow.
+10. Provision a sensor and store its one-time key in the sensor secret store.
+11. Send one controlled EVE event and confirm dashboard visibility.
 
 ## Health checks
 
