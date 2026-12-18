@@ -1,0 +1,32 @@
+# Restricted demonstration only. No cloud database is created by this Blueprint.
+services:
+  - type: web
+    name: network-sentinel-demo-api
+    runtime: docker
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeployTrigger: 'off'
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_TENANT_ID
+        value: cloud-demo
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGINS
+        sync: false
+  - type: web
+    name: network-sentinel-demo-web
+    runtime: docker
+    rootDir: apps/web
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeployTrigger: 'off'
+    healthCheckPath: /login
+    envVars:
+      - key: API_URL
+        sync: false

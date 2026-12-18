@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Local MVP stabilisation and pilot-readiness review.
+Local demo release hardening and restricted cloud-demo preparation.
 
 ## Implemented and verified
 
@@ -19,6 +19,8 @@ Local MVP stabilisation and pilot-readiness review.
 - Runtime/migration database credential separation and documented backup workflow.
 - Sensor-authenticated ingestion endpoint for controlled external replay.
 - Backend regression suite, frontend lint/typecheck and Node 22 production Docker build.
+- GitHub Actions full disposable PostgreSQL / Suricata / FastAPI / Next.js demo passed at commit `5b54180`: login, stored controlled detection, overview and detail routes. See [CI run](https://github.com/jainsambhav300-sudo/network-sentinel/actions/runs/50371815111).
+- Fresh-install bootstrap and schema-aware readiness; runtime database privilege preflight and authenticated sensor gateway verification added (pending latest CI).
 
 ## Known pilot limitations
 
@@ -31,7 +33,7 @@ Local MVP stabilisation and pilot-readiness review.
 
 ## Recommended next milestone
 
-Create a repeatable CI pipeline that runs Python dependency auditing, container image scanning, authenticated browser tests at the target viewports and the existing API/frontend regression suites. After that, prepare the separate Railway demo environment without modifying the local database or Compose volumes.
+Complete the latest CI run including the sensor authorization, duplicate delivery and tenant-persistence checks. A restricted Render/Neon demo is prepared in [RENDER_NEON_DEMO.md](RENDER_NEON_DEMO.md) but requires provider setup and live acceptance before sharing. No customer production deployment is certified. Dependency/image security scans, restore drill, shared throttling and browser viewport tests remain pilot gates.
 
 ## Operating principles
 
